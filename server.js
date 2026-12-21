@@ -1220,6 +1220,9 @@ function sendJson(res, status, data) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
   });
   res.end(body);
 }
@@ -1248,6 +1251,16 @@ function parseJsonBody(req) {
 const server = http.createServer(async (req, res) => {
   const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   const pathname = reqUrl.pathname;
+
+  if (req.method === "OPTIONS" && pathname.startsWith("/api/")) {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    });
+    res.end();
+    return;
+  }
 
   // --- API routes ---
   if (pathname === "/api/config" && req.method === "GET") {
@@ -1434,7 +1447,7 @@ server.on("upgrade", (req, socket) => {
   };
 });
 
-server.listen(PORT, () => {
-  console.log(`3strangers running at http://localhost:${PORT}`);
-  console.log(`WebSocket endpoint ready at ws://localhost:${PORT}/ws`);
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`3strangers running at http://0.0.0.0:${PORT}`);
+  console.log(`WebSocket endpoint ready at ws://0.0.0.0:${PORT}/ws`);
 });

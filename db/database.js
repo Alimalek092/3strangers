@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 const DATA_DIR = path.join(ROOT_DIR, "data");
-const DB_PATH = path.join(DATA_DIR, "3strangers.sqlite");
+const DB_PATH = process.env.DB_PATH ? path.resolve(process.env.DB_PATH) : path.join(DATA_DIR, "3strangers.sqlite");
 const SCHEMA_PATH = path.join(__dirname, "schema.sql");
 const SEED_PATH = path.join(__dirname, "seed.sql");
 
@@ -17,7 +17,7 @@ function todayKey() {
 }
 
 export function initDb({ forceReseed = false } = {}) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   if (!dbInstance) {
     dbInstance = new DatabaseSync(DB_PATH);
     dbInstance.exec("PRAGMA journal_mode = WAL;");

@@ -136,39 +136,36 @@ function setOnlineDisplay(n) {
 // Config & Sponsors Hydration (API -> static JSON fallback)
 // =============================================================================
 
-async function loadBootstrapData() {
+async function fetchJsonSafe(url) {
   try {
-    const res = await fetch("/api/config", { cache: "no-store" });
-    if (res.ok) state.config = { ...state.config, ...(await res.json()) };
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return null;
+    const ct = res.headers.get("content-type") || "";
+    if (!ct.includes("json")) return null;
+    return await res.json();
   } catch {
-    try {
-      const res = await fetch("/config.json", { cache: "no-store" });
-      if (res.ok) state.config = { ...state.config, ...(await res.json()) };
-    } catch {
-      // Keep built-in defaults
-    }
+    return null;
   }
+}
 
-  try {
-    const res = await fetch("/api/ads", { cache: "no-store" });
-    if (res.ok) {
-      const data = await res.json();
-      state.sponsors = Array.isArray(data.slots) ? data.slots : [];
-    }
-  } catch {
+async function loadBootstrapData() {
+  const apiCfg = await fetchJsonSafe("/api/config");
+  const staticCfg = apiCfg || (await fetchJsonSafe("/config.json"));
+  if (staticCfg) state.config = { ...state.config, ...staticCfg };
+
+  const adsData = await fetchJsonSafe("/api/ads");
+  if (adsData && Array.isArray(adsData.slots)) {
+    state.sponsors = adsData.slots;
+  } else {
     state.sponsors = [];
   }
 
-  try {
-    const statsRes = await fetch("/api/stats", { cache: "no-store" });
-    if (statsRes.ok) {
-      const stats = await statsRes.json();
-      if (stats.live && typeof stats.live.online === "number") {
-        setOnlineDisplay(stats.live.online);
-      }
-    }
-  } catch {
-    // Ignore offline stats fetch
+  const stats = await fetchJsonSafe("/api/stats");
+  if (stats && stats.live && typeof stats.live.online === "number") {
+    setOnlineDisplay(stats.live.online);
+  } else if (!state.config.simulateOnlineCount) {
+    el.onlineCount.textContent = "Demo ready";
+    el.landingOnlineText.textContent = "Demo ready";
   }
 
   if (state.config.donateUrl) {
@@ -336,6 +333,14 @@ function applyRoute(url) {
 // WebSocket Chat Client
 // =============================================================================
 
+function isLocalHost() {
+  return ["localhost", "127.0.0.1"].includes(window.location.hostname);
+}
+
+function hasLiveBackend() {
+  return Boolean(state.config.wsUrl) || isLocalHost();
+}
+
 function getWsUrl() {
   if (state.config.wsUrl) {
     return state.config.wsUrl.replace(/^http/, "ws").replace(/\/+$/, "") + "/ws";
@@ -344,7 +349,248 @@ function getWsUrl() {
   return `${proto}//${window.location.host}/ws`;
 }
 
+// Lightweight in-browser 3-person demo engine (used only when static-hosted without wsUrl yet)
+const localDemo = {
+  active: false,
+  timers: [],
+  room: null,
+  clearTimers() {
+    this.timers.forEach((t) => clearTimeout(t));
+    this.timers = [];
+  },
+  later(ms, fn) {
+    const id = setTimeout(() => {
+      this.timers = this.timers.filter((x) => x !== id);
+      if (this.active) fn();
+    }, ms);
+    this.timers.push(id);
+  },
+  stop() {
+    this.active = false;
+    this.clearTimers();
+    this.room = null;
+  },
+  pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  },
+  start(preferredGame = null) {
+    this.stop();
+    this.active = true;
+    const pool = [
+      { code: "jp", name: "Japan", accentHex: "#d44242" },
+      { code: "br", name: "Brazil", accentHex: "#2e9e5b" },
+      { code: "is", name: "Iceland", accentHex: "#3369b8" },
+      { code: "in", name: "India", accentHex: "#ea8c2e" },
+      { code: "sn", name: "Senegal", accentHex: "#2f9458" },
+      { code: "lb", name: "Lebanon", accentHex: "#d64545" },
+      { code: "ca", name: "Canada", accentHex: "#d94141" },
+      { code: "no", name: "Norway", accentHex: "#c93f3f" },
+    ].sort(() => Math.random() - 0.5);
+    const you = { id: "local_you", ...pool[0], handle: pool[0].name, isBot: false };
+    const b1 = { id: "local_b1", ...pool[1], handle: pool[1].name, isBot: true };
+    const b2 = { id: "local_b2", ...pool[2], handle: pool[2].name, isBot: true };
+    this.room = { id: "demo_local", members: [you, b1, b2], game: null };
+
+    handleServerMessage({ t: "room", id: this.room.id, demo: true, you: you.id, members: this.room.members });
+    this.botSay(b1, `hey! hello from ${b1.name}`, 650, 1450);
+    this.botSay(b2, `yo! full 3-person demo room ready (${b2.name} here)`, 1750, 2900);
+    if (preferredGame) {
+      this.later(900, () => this.startGame(preferredGame));
+    }
+  },
+  botSay(bot, text, t1 = 600, t2 = 1600) {
+    this.later(t1, () => handleServerMessage({ t: "typing", from: bot.id, handle: bot.handle }));
+    this.later(t2, () => {
+      handleServerMessage({ t: "stop", from: bot.id });
+      handleServerMessage({ t: "msg", m: text, from: bot.id, code: bot.code, name: bot.name, accentHex: bot.accentHex, handle: bot.handle });
+      if (this.room && this.room.game && this.room.game.type === "race" && this.room.game.status === "active") {
+        this.checkRace(bot, text);
+      }
+    });
+  },
+  emitGame() {
+    if (!this.room || !this.room.game) return;
+    const g = this.room.game;
+    const copy = JSON.parse(JSON.stringify(g));
+    if (copy.type === "charades" && !copy.isDrawer && !copy.revealed && copy.status !== "finished") {
+      copy.word = null;
+    }
+    handleServerMessage({ t: "game", a: "state", state: copy });
+  },
+  startGame(kind) {
+    if (!this.room) return;
+    const [you, b1, b2] = this.room.members;
+    if (kind === "ttt") {
+      this.room.game = {
+        type: "ttt", status: "active", players: [you, b1],
+        board: Array(9).fill(null), turn: you.id, winner: null, winLine: [], note: "Your turn.",
+      };
+      this.emitGame();
+    } else if (kind === "rps") {
+      this.room.game = {
+        type: "rps", status: "active", phase: "pick", round: 1, firstTo: 2,
+        players: [{ ...you, score: 0, picked: false, choice: null }, { ...b1, score: 0, picked: false, choice: null }],
+        winner: null, note: "Round 1 · Pick your move.",
+      };
+      this.emitGame();
+    } else if (kind === "race") {
+      this.room.game = {
+        type: "race", status: "active", round: 1, totalRounds: 3,
+        phrases: [
+          "Three strangers enter a room and argue about cereal soup.",
+          "I opened the fridge three times hoping snacks leveled up.",
+          "Seven raccoons just approved my pull request.",
+        ],
+        phrase: "Three strangers enter a room and argue about cereal soup.",
+        scores: [you, b1, b2].map((m) => ({ ...m, score: 0 })),
+        winner: null, note: "Type the exact sentence in the chat box. Fastest wins!",
+      };
+      this.emitGame();
+      this.later(10000, () => {
+        if (this.room?.game?.type === "race" && this.room.game.status === "active" && this.room.game.round === 1) {
+          this.botSay(b2, this.room.game.phrase, 400, 1200);
+        }
+      });
+    } else if (kind === "charades") {
+      this.room.game = {
+        type: "charades", status: "active", round: 1, totalRounds: 2,
+        drawer: b1, isDrawer: false, category: "food", word: "pizza",
+        mask: "_ _ _ _ _", revealed: false,
+        scores: [you, b1, b2].map((m) => ({ ...m, score: 0 })),
+        winner: null, note: `${b1.handle} is drawing with emojis!`,
+      };
+      this.emitGame();
+      this.botSay(b1, "🍕🧀🔥🇮🇹", 700, 1600);
+    }
+  },
+  handle(msg) {
+    if (!this.active) return;
+    if (msg.t === "next") {
+      this.start(null);
+      return;
+    }
+    if (msg.t === "msg" && this.room) {
+      const text = String(msg.m || "").trim();
+      const [you, b1, b2] = this.room.members;
+      if (this.room.game?.type === "race" && this.room.game.status === "active") {
+        this.checkRace(you, text);
+        return;
+      }
+      if (this.room.game?.type === "charades" && this.room.game.status === "active" && !this.room.game.revealed) {
+        if (text.toLowerCase() === this.room.game.word.toLowerCase()) {
+          this.room.game.revealed = true;
+          this.room.game.scores[0].score += 1;
+          this.room.game.scores[1].score += 1;
+          this.room.game.status = "finished";
+          this.room.game.note = `You guessed it: ${this.room.game.word}!`;
+          this.emitGame();
+          handleServerMessage({ t: "system", m: `You guessed "${this.room.game.word}"!` });
+          return;
+        }
+      }
+      const bot = Math.random() < 0.5 ? b1 : b2;
+      this.botSay(bot, this.pick([
+        "haha true, 3-person rooms feel way cozier",
+        "try clicking Games up top — I'm down for Tic-Tac-Toe or Charades!",
+        "respectfully, I agree 100%",
+        "no way 😂 tell us more",
+      ]), 700, 1800);
+      return;
+    }
+    if (msg.t === "game" && this.room) {
+      if (msg.a === "start") this.startGame(msg.game);
+      else if (msg.a === "stop") {
+        this.room.game = null;
+        handleServerMessage({ t: "game", a: "stop" });
+      } else if (msg.a === "move" && this.room.game?.type === "ttt") {
+        this.localTttMove(msg.cell);
+      } else if (msg.a === "pick" && this.room.game?.type === "rps") {
+        this.localRpsPick(msg.choice);
+      }
+    }
+  },
+  checkRace(member, text) {
+    const g = this.room.game;
+    if (!g || text.trim().toLowerCase() !== g.phrase.trim().toLowerCase()) return;
+    const sc = g.scores.find((s) => s.id === member.id);
+    if (sc) sc.score += 1;
+    if (g.round >= g.totalRounds) {
+      g.status = "finished";
+      g.note = `${member.handle} wins the typing race!`;
+      this.emitGame();
+      return;
+    }
+    g.round += 1;
+    g.phrase = g.phrases[g.round - 1] || g.phrase;
+    g.note = `Round ${g.round}/${g.totalRounds} — Go!`;
+    handleServerMessage({ t: "system", m: `${member.handle} won Race round ${g.round - 1}!` });
+    this.emitGame();
+  },
+  localTttMove(cell) {
+    const g = this.room.game;
+    if (!g || g.status !== "active" || g.turn !== "local_you" || g.board[cell]) return;
+    g.board[cell] = "local_you";
+    const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    const check = () => lines.find(([a,b,c]) => g.board[a] && g.board[a] === g.board[b] && g.board[a] === g.board[c]);
+    const w1 = check();
+    if (w1) { g.status = "finished"; g.winLine = w1; g.note = "You win!"; this.emitGame(); return; }
+    if (g.board.every(Boolean)) { g.status = "finished"; g.note = "It's a draw."; this.emitGame(); return; }
+    g.turn = "local_b1";
+    g.note = `${g.players[1].handle}'s turn.`;
+    this.emitGame();
+    this.later(850, () => {
+      if (!this.room?.game || this.room.game.status !== "active") return;
+      const empties = g.board.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+      if (empties.length === 0) return;
+      const pick = g.board[4] ? this.pick(empties) : 4;
+      g.board[pick] = "local_b1";
+      const w2 = check();
+      if (w2) { g.status = "finished"; g.winLine = w2; g.note = `${g.players[1].handle} wins!`; this.emitGame(); return; }
+      if (g.board.every(Boolean)) { g.status = "finished"; g.note = "It's a draw."; this.emitGame(); return; }
+      g.turn = "local_you";
+      g.note = "Your turn.";
+      this.emitGame();
+    });
+  },
+  localRpsPick(choice) {
+    const g = this.room.game;
+    if (!g || g.status !== "active" || g.phase !== "pick") return;
+    const p1 = g.players[0];
+    const p2 = g.players[1];
+    p1.picked = true;
+    p1.choice = choice;
+    p2.picked = true;
+    p2.choice = this.pick(["rock", "paper", "scissors"]);
+    g.phase = "reveal";
+    if (p1.choice === p2.choice) {
+      g.note = `Tie! Both picked ${p1.choice}.`;
+    } else {
+      const win = (p1.choice === "rock" && p2.choice === "scissors") || (p1.choice === "paper" && p2.choice === "rock") || (p1.choice === "scissors" && p2.choice === "paper");
+      if (win) { p1.score += 1; g.note = "You win the round!"; }
+      else { p2.score += 1; g.note = `${p2.handle} wins the round!`; }
+    }
+    if (p1.score >= 2 || p2.score >= 2) {
+      g.status = "finished";
+      g.note = p1.score >= 2 ? "You win the match!" : `${p2.handle} wins the match!`;
+      this.emitGame();
+      return;
+    }
+    this.emitGame();
+    this.later(2000, () => {
+      if (!this.room?.game || this.room.game.status !== "active") return;
+      g.round += 1; g.phase = "pick";
+      p1.picked = p2.picked = false; p1.choice = p2.choice = null;
+      g.note = `Round ${g.round} · Pick your move.`;
+      this.emitGame();
+    });
+  },
+};
+
 function sendWs(payload) {
+  if (localDemo.active) {
+    localDemo.handle(payload);
+    return;
+  }
   if (state.ws && state.ws.readyState === WebSocket.OPEN) {
     state.ws.send(JSON.stringify(payload));
   }
@@ -354,6 +600,7 @@ function disconnectChat() {
   clearTimeout(state.reconnectTimer);
   clearTimeout(state.skipTimer);
   state.skipArmedUntil = 0;
+  localDemo.stop();
   if (state.ws) {
     const ws = state.ws;
     state.ws = null;
@@ -373,6 +620,23 @@ function disconnectChat() {
 function connectChat() {
   disconnectChat();
   clearMessages();
+
+  if (!hasLiveBackend()) {
+    if (state.demoMode) {
+      localDemo.start(state.preferredGame);
+      state.preferredGame = null;
+      return;
+    }
+    state.status = "waiting";
+    renderHint("Static preview mode — connect a WebSocket server in public/config.json (wsUrl) for live matchmaking, or launch a 3-person demo room right now.", {
+      showDemo: true,
+      showRetry: false,
+    });
+    renderPeerBanner();
+    updateComposerButtons();
+    return;
+  }
+
   state.status = "connecting";
   renderHint("Connecting…", { showDemo: false, showRetry: false });
   renderPeerBanner();
@@ -406,7 +670,7 @@ function connectChat() {
     state.reconnectAttempts += 1;
     state.status = "error";
     renderHint("Connection hiccup. Reconnecting…", {
-      showDemo: false,
+      showDemo: true,
       showRetry: state.reconnectAttempts >= 2,
     });
     updateComposerButtons();
@@ -1029,6 +1293,17 @@ el.gameButton.addEventListener("click", () => {
 
 el.demoFallbackBtn.addEventListener("click", () => {
   state.demoMode = true;
+  if (!hasLiveBackend() || !state.ws || state.ws.readyState !== WebSocket.OPEN) {
+    clearTimeout(state.reconnectTimer);
+    if (state.ws) {
+      state.ws.onclose = null;
+      state.ws.close();
+      state.ws = null;
+    }
+    localDemo.start(state.preferredGame);
+    state.preferredGame = null;
+    return;
+  }
   sendWs({ t: "join", demo: true, game: state.preferredGame });
 });
 
