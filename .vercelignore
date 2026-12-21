@@ -1,0 +1,8 @@
+# Exclude the persistent Node/WebSocket/SQLite backend from Vercel static deploys
+# (Deploy server.js on Render / Railway / Fly.io using render.yaml instead)
+server.js
+db/
+data/
+render.yaml
+package.json
+README.md

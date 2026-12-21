@@ -1,11 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "framework": null,
+  "buildCommand": "",
+  "installCommand": "",
   "outputDirectory": "public",
   "cleanUrls": true,
   "rewrites": [
     { "source": "/play", "destination": "/index.html" },
     { "source": "/donate", "destination": "/index.html" },
     { "source": "/chat", "destination": "/index.html" },
-    { "source": "/((?!api/|.*\\..*).*)", "destination": "/index.html" }
+    { "source": "/((?!.*\\..*).*)", "destination": "/index.html" }
   ]
 }
