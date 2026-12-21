@@ -1,0 +1,12 @@
+# Runtime SQLite database (auto-created & seeded from db/schema.sql + db/seed.sql)
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db
+node_modules/
+.env
+.env.*

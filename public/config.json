@@ -1,0 +1,10 @@
+{
+  "appName": "3 strangers",
+  "maxPlayers": 3,
+  "verify": false,
+  "siteKey": null,
+  "wsUrl": null,
+  "donateUrl": "",
+  "contactEmail": "",
+  "simulateOnlineCount": false
+}

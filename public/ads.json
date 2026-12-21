@@ -1,0 +1,14 @@
+{
+  "featured": {
+    "brandName": "3Strangers Plus",
+    "headline": "Sponsor this spotlight slot on 3strangers.",
+    "description": "Direct weekly placement with zero ad networks and zero trackers. Reach people right before they jump into a 3-person room or live mini-game.",
+    "ctaLabel": "Book a slot →",
+    "ctaUrl": "#sponsor",
+    "socialLabel": "View pricing",
+    "socialUrl": "#sponsors"
+  },
+  "middle": { "brand": "", "text": "", "url": "" },
+  "small1": { "brand": "", "text": "", "url": "" },
+  "small2": { "brand": "", "text": "", "url": "" }
+}

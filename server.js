@@ -1,0 +1,1440 @@
+import http from "node:http";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  initDb,
+  getActiveCountries,
+  getRandomPrompts,
+  getSponsorSlots,
+  recordRoomCreated,
+  recordRoomStatus,
+  recordMemberJoin,
+  recordMemberLeave,
+  recordGameSessionStart,
+  recordGameSessionFinish,
+  incrementMetric,
+  recordReport,
+  getMetricsSummary,
+} from "./db/database.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, "public");
+const PORT = Number(process.env.PORT || 3000);
+const MAX_ROOM_SIZE = 3;
+const PARTIAL_MATCH_DELAY_MS = 4500;
+const MAX_MSG_LENGTH = 1000;
+const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+// Initialize SQLite schema & seed data
+initDb();
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+
+function readStaticConfig() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, "config.json"), "utf8"));
+  } catch {
+    return {
+      appName: "3 strangers",
+      maxPlayers: 3,
+      verify: false,
+      siteKey: null,
+      wsUrl: null,
+      donateUrl: "",
+      contactEmail: "",
+      simulateOnlineCount: false,
+    };
+  }
+}
+
+function randomId(prefix = "id") {
+  return `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
+}
+
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function pickDistinctCountry(room) {
+  const pool = getActiveCountries();
+  const usedCodes = new Set(room ? room.members.map((m) => m.code) : []);
+  const available = pool.filter((c) => !usedCodes.has(c.code));
+  const chosen = available.length > 0 ? pickRandom(available) : pickRandom(pool);
+
+  const sameNameCount = room ? room.members.filter((m) => m.name === chosen.name).length : 0;
+  const handle = sameNameCount > 0 ? `${chosen.name} ${sameNameCount + 1}` : chosen.name;
+  return {
+    code: chosen.code,
+    name: chosen.name,
+    accentHex: chosen.accentHex || "#f6c445",
+    handle,
+  };
+}
+
+// =============================================================================
+// Minimal Zero-Dependency RFC 6455 WebSocket Helpers
+// =============================================================================
+
+function encodeWsFrame(opcode, payloadBuffer) {
+  const len = payloadBuffer.length;
+  let header;
+  if (len < 126) {
+    header = Buffer.alloc(2);
+    header[0] = 0x80 | opcode;
+    header[1] = len;
+  } else if (len < 65536) {
+    header = Buffer.alloc(4);
+    header[0] = 0x80 | opcode;
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[0] = 0x80 | opcode;
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+  }
+  return Buffer.concat([header, payloadBuffer]);
+}
+
+function createWsClient(socket) {
+  let closed = false;
+  let buffer = Buffer.alloc(0);
+
+  const client = {
+    id: randomId("usr"),
+    socket,
+    roomId: null,
+    member: null,
+    isBot: false,
+    preferredGame: null,
+    send(obj) {
+      if (closed || socket.destroyed) return;
+      try {
+        const data = Buffer.from(JSON.stringify(obj), "utf8");
+        socket.write(encodeWsFrame(0x1, data));
+      } catch {
+        client.close();
+      }
+    },
+    pong(data) {
+      if (closed || socket.destroyed) return;
+      try {
+        socket.write(encodeWsFrame(0xA, data || Buffer.alloc(0)));
+      } catch {
+        client.close();
+      }
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      try {
+        socket.write(encodeWsFrame(0x8, Buffer.alloc(0)));
+        socket.end();
+      } catch {
+        // Ignore already-closed sockets
+      }
+      handleClientDisconnect(client);
+    },
+    onMessage: null,
+  };
+
+  socket.on("data", (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (buffer.length >= 2) {
+      const b0 = buffer[0];
+      const b1 = buffer[1];
+      const opcode = b0 & 0x0f;
+      const isMasked = (b1 & 0x80) !== 0;
+      let payloadLen = b1 & 0x7f;
+      let offset = 2;
+
+      if (payloadLen === 126) {
+        if (buffer.length < 4) return;
+        payloadLen = buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (payloadLen === 127) {
+        if (buffer.length < 10) return;
+        const bigLen = buffer.readBigUInt64BE(2);
+        if (bigLen > 1024n * 1024n) {
+          client.close();
+          return;
+        }
+        payloadLen = Number(bigLen);
+        offset = 10;
+      }
+
+      const maskLen = isMasked ? 4 : 0;
+      if (buffer.length < offset + maskLen + payloadLen) return;
+
+      const mask = isMasked ? buffer.subarray(offset, offset + 4) : null;
+      offset += maskLen;
+      const payload = Buffer.from(buffer.subarray(offset, offset + payloadLen));
+      buffer = buffer.subarray(offset + payloadLen);
+
+      if (isMasked && mask) {
+        for (let i = 0; i < payload.length; i++) {
+          payload[i] ^= mask[i % 4];
+        }
+      }
+
+      if (opcode === 0x8) {
+        client.close();
+        return;
+      }
+      if (opcode === 0x9) {
+        client.pong(payload);
+        continue;
+      }
+      if (opcode === 0xA) {
+        continue;
+      }
+      if (opcode === 0x1 && client.onMessage) {
+        const text = payload.toString("utf8");
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed && typeof parsed === "object") {
+            client.onMessage(parsed);
+          }
+        } catch {
+          // Ignore malformed JSON frames
+        }
+      }
+    }
+  });
+
+  socket.on("close", () => {
+    if (!closed) {
+      closed = true;
+      handleClientDisconnect(client);
+    }
+  });
+
+  socket.on("error", () => {
+    if (!closed) {
+      closed = true;
+      handleClientDisconnect(client);
+    }
+  });
+
+  return client;
+}
+
+// =============================================================================
+// Room & Matchmaking State (Strictly In-Memory for Messages)
+// =============================================================================
+
+const clients = new Map(); // id -> wsClient
+const rooms = new Map(); // roomId -> room
+let waitingQueue = []; // client[]
+let partialMatchTimer = null;
+
+function broadcastStats() {
+  const payload = {
+    t: "online",
+    n: clients.size,
+    rooms: rooms.size,
+    queue: waitingQueue.length,
+  };
+  for (const c of clients.values()) {
+    c.send(payload);
+  }
+}
+
+function broadcastToRoom(room, msg, excludeId = null) {
+  for (const member of room.members) {
+    if (member.isBot || member.id === excludeId) continue;
+    const c = clients.get(member.id);
+    if (c) c.send(msg);
+  }
+}
+
+function sendRoomRoster(room) {
+  for (const member of room.members) {
+    if (member.isBot) continue;
+    const c = clients.get(member.id);
+    if (!c) continue;
+    c.send({
+      t: "room",
+      id: room.id,
+      maxPlayers: MAX_ROOM_SIZE,
+      demo: room.mode === "demo",
+      you: member.id,
+      members: room.members.map((m) => ({
+        id: m.id,
+        code: m.code,
+        name: m.name,
+        accentHex: m.accentHex,
+        handle: m.handle,
+        isBot: Boolean(m.isBot),
+      })),
+    });
+  }
+}
+
+function clearBotTimers(room) {
+  for (const t of room.botTimers) clearTimeout(t);
+  room.botTimers = [];
+}
+
+function scheduleBotTask(room, ms, fn) {
+  const timer = setTimeout(() => {
+    room.botTimers = room.botTimers.filter((x) => x !== timer);
+    if (rooms.has(room.id) && room.status !== "ended") {
+      fn();
+    }
+  }, ms);
+  room.botTimers.push(timer);
+}
+
+function removeFromQueue(client) {
+  waitingQueue = waitingQueue.filter((c) => c.id !== client.id);
+  if (waitingQueue.length < 2 && partialMatchTimer) {
+    clearTimeout(partialMatchTimer);
+    partialMatchTimer = null;
+  }
+}
+
+function createRoom(mode = "live") {
+  const room = {
+    id: randomId("rm"),
+    mode,
+    status: "open",
+    members: [],
+    game: null,
+    botTimers: [],
+    createdAt: Date.now(),
+  };
+  rooms.set(room.id, room);
+  recordRoomCreated(room.id, mode);
+  return room;
+}
+
+function addHumanToRoom(room, client) {
+  const identity = pickDistinctCountry(room);
+  const member = {
+    id: client.id,
+    code: identity.code,
+    name: identity.name,
+    accentHex: identity.accentHex,
+    handle: identity.handle,
+    isBot: false,
+  };
+  room.members.push(member);
+  client.roomId = room.id;
+  client.member = member;
+  recordMemberJoin({
+    id: member.id,
+    roomId: room.id,
+    code: member.code,
+    name: member.name,
+    handle: member.handle,
+    isBot: false,
+  });
+
+  if (room.members.length >= MAX_ROOM_SIZE) {
+    room.status = "full";
+    recordRoomStatus(room.id, "full");
+  }
+  return member;
+}
+
+function addBotToRoom(room) {
+  const identity = pickDistinctCountry(room);
+  const member = {
+    id: randomId("bot"),
+    code: identity.code,
+    name: identity.name,
+    accentHex: identity.accentHex,
+    handle: identity.handle,
+    isBot: true,
+  };
+  room.members.push(member);
+  recordMemberJoin({
+    id: member.id,
+    roomId: room.id,
+    code: member.code,
+    name: member.name,
+    handle: member.handle,
+    isBot: true,
+  });
+  return member;
+}
+
+function tryMatchQueue() {
+  // First: backfill any open live rooms that currently have 1-2 real members
+  for (const room of rooms.values()) {
+    if (room.mode !== "live" || room.status === "ended") continue;
+    while (room.members.length < MAX_ROOM_SIZE && waitingQueue.length > 0) {
+      const nextClient = waitingQueue.shift();
+      if (!clients.has(nextClient.id)) continue;
+      const member = addHumanToRoom(room, nextClient);
+      sendRoomRoster(room);
+      broadcastToRoom(
+        room,
+        { t: "system", m: `${member.handle} joined the chat.` },
+        nextClient.id
+      );
+      if (nextClient.preferredGame && !room.game) {
+        startGame(room, nextClient.preferredGame, nextClient.id);
+      }
+      nextClient.preferredGame = null;
+    }
+  }
+
+  // Second: form full 3-person rooms immediately when 3+ are waiting
+  while (waitingQueue.length >= MAX_ROOM_SIZE) {
+    const trio = waitingQueue.splice(0, MAX_ROOM_SIZE).filter((c) => clients.has(c.id));
+    if (trio.length === 0) continue;
+    const room = createRoom("live");
+    for (const c of trio) {
+      addHumanToRoom(room, c);
+    }
+    sendRoomRoster(room);
+    const starter = trio.find((c) => c.preferredGame);
+    if (starter) {
+      startGame(room, starter.preferredGame, starter.id);
+      trio.forEach((c) => (c.preferredGame = null));
+    }
+  }
+
+  // Third: if 2 humans wait together, match them into an open 2/3 room after delay
+  if (waitingQueue.length === 2 && !partialMatchTimer) {
+    partialMatchTimer = setTimeout(() => {
+      partialMatchTimer = null;
+      if (waitingQueue.length >= 2) {
+        const pair = waitingQueue.splice(0, 2).filter((c) => clients.has(c.id));
+        if (pair.length < 2) {
+          pair.forEach((c) => waitingQueue.unshift(c));
+          return;
+        }
+        const room = createRoom("live");
+        for (const c of pair) {
+          addHumanToRoom(room, c);
+        }
+        sendRoomRoster(room);
+        const starter = pair.find((c) => c.preferredGame);
+        if (starter) {
+          startGame(room, starter.preferredGame, starter.id);
+          pair.forEach((c) => (c.preferredGame = null));
+        }
+      }
+    }, PARTIAL_MATCH_DELAY_MS);
+  } else if (waitingQueue.length < 2 && partialMatchTimer) {
+    clearTimeout(partialMatchTimer);
+    partialMatchTimer = null;
+  }
+
+  broadcastStats();
+}
+
+function enqueueHuman(client, { preferredGame = null, demo = false } = {}) {
+  leaveCurrentRoom(client, { silent: false });
+  removeFromQueue(client);
+  client.preferredGame = preferredGame || null;
+
+  if (demo) {
+    const room = createRoom("demo");
+    addHumanToRoom(room, client);
+    const botA = addBotToRoom(room);
+    const botB = addBotToRoom(room);
+    room.status = "full";
+    recordRoomStatus(room.id, "full");
+    sendRoomRoster(room);
+
+    // Friendly organic greetings from the two demo strangers
+    const greetingsA = [
+      `hey! hello from ${botA.name}`,
+      `yo, ${botA.name} checking in`,
+      `what's up everyone? ${botA.name} here`,
+    ];
+    const greetingsB = [
+      `oh cool a full trio! hi from ${botB.name}`,
+      `hey from ${botB.name}, ready to chat or play?`,
+      `yo! 3 strangers unlocked, greetings from ${botB.name}`,
+    ];
+
+    botSay(room, botA, pickRandom(greetingsA), 700, 1500);
+    botSay(room, botB, pickRandom(greetingsB), 1900, 3100);
+
+    if (preferredGame) {
+      scheduleBotTask(room, 900, () => {
+        if (!room.game) startGame(room, preferredGame, client.id);
+      });
+    }
+    broadcastStats();
+    return;
+  }
+
+  waitingQueue.push(client);
+  client.send({ t: "waiting", queue: waitingQueue.length, maxPlayers: MAX_ROOM_SIZE });
+  tryMatchQueue();
+}
+
+function botSay(room, bot, text, typingDelay = 500, sendDelay = 1600) {
+  scheduleBotTask(room, typingDelay, () => {
+    broadcastToRoom(room, { t: "typing", from: bot.id, handle: bot.handle });
+  });
+  scheduleBotTask(room, sendDelay, () => {
+    broadcastToRoom(room, { t: "stop", from: bot.id });
+    broadcastToRoom(room, {
+      t: "msg",
+      m: text,
+      from: bot.id,
+      code: bot.code,
+      name: bot.name,
+      accentHex: bot.accentHex,
+      handle: bot.handle,
+      isBot: true,
+    });
+    incrementMetric("messages_sent", 1);
+
+    // Let bot messages also participate in charades / race logic if needed
+    if (room.game && room.game.type === "race" && room.game.status === "active") {
+      checkRaceWin(room, bot, text);
+    }
+  });
+}
+
+function leaveCurrentRoom(client, { silent = false } = {}) {
+  if (!client.roomId) return;
+  const room = rooms.get(client.roomId);
+  const departing = client.member;
+  client.roomId = null;
+  client.member = null;
+  if (!room || !departing) return;
+
+  room.members = room.members.filter((m) => m.id !== departing.id);
+  recordMemberLeave(departing.id);
+
+  // If no human members remain, tear down room completely
+  const remainingHumans = room.members.filter((m) => !m.isBot);
+  if (remainingHumans.length === 0) {
+    clearBotTimers(room);
+    if (room.game && room.game.status === "active") {
+      finishGameSession(room, "abandoned", null);
+    }
+    room.status = "ended";
+    recordRoomStatus(room.id, "ended");
+    rooms.delete(room.id);
+    broadcastStats();
+    return;
+  }
+
+  if (!silent) {
+    broadcastToRoom(room, {
+      t: "member-left",
+      id: departing.id,
+      handle: departing.handle,
+    });
+  }
+
+  // Handle active game disruption if a player left
+  if (room.game && room.game.status === "active") {
+    const g = room.game;
+    if ((g.type === "ttt" || g.type === "rps") && g.players.includes(departing.id)) {
+      const winnerId = g.players.find((id) => id !== departing.id);
+      const winner = room.members.find((m) => m.id === winnerId);
+      g.status = "abandoned";
+      g.winner = winner ? winner.id : null;
+      g.note = winner ? `${winner.handle} wins — opponent left.` : "Opponent left the game.";
+      finishGameSession(room, "abandoned", winner ? winner.handle : null);
+      broadcastGameState(room);
+    } else if (g.type === "charades" && g.drawerId === departing.id) {
+      advanceCharadesRound(room, true);
+    }
+  }
+
+  room.status = "open";
+  recordRoomStatus(room.id, "open");
+  sendRoomRoster(room);
+  broadcastStats();
+}
+
+function handleClientDisconnect(client) {
+  removeFromQueue(client);
+  leaveCurrentRoom(client, { silent: false });
+  clients.delete(client.id);
+  broadcastStats();
+}
+
+// =============================================================================
+// Mini-Games Engine (TTT, RPS, Typing Race, Emoji Charades)
+// =============================================================================
+
+const TTT_LINES = [
+  [0, 1, 2],
+  [3, 4, 5],
+  [6, 7, 8],
+  [0, 3, 6],
+  [1, 4, 7],
+  [2, 5, 8],
+  [0, 4, 8],
+  [2, 4, 6],
+];
+
+function findTttWinner(board) {
+  for (const line of TTT_LINES) {
+    const [a, b, c] = line;
+    if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+      return { winner: board[a], line };
+    }
+  }
+  return null;
+}
+
+function normalizePhrase(s) {
+  return String(s || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function maskWord(word) {
+  return word
+    .split("")
+    .map((ch) => (/[a-zA-Z0-9]/.test(ch) ? "_" : ch))
+    .join(" ");
+}
+
+function finishGameSession(room, status, winnerHandle) {
+  const g = room.game;
+  if (!g || !g.sessionId || g.recorded) return;
+  g.recorded = true;
+  const scoreEntries = Object.entries(g.scores || {}).map(([memberId, score]) => ({
+    memberId,
+    score,
+  }));
+  recordGameSessionFinish({
+    id: g.sessionId,
+    status,
+    roundNum: g.round || 1,
+    winnerHandle,
+    scores: scoreEntries,
+  });
+}
+
+function serializeGameForMember(room, memberId) {
+  const g = room.game;
+  if (!g) return null;
+
+  const memberInfo = (id) => {
+    const m = room.members.find((x) => x.id === id);
+    return m
+      ? { id: m.id, handle: m.handle, code: m.code, accentHex: m.accentHex, isBot: Boolean(m.isBot) }
+      : { id, handle: "Stranger", code: "xx", accentHex: "#a3927f", isBot: false };
+  };
+
+  if (g.type === "ttt") {
+    return {
+      type: "ttt",
+      status: g.status,
+      players: g.players.map(memberInfo),
+      board: g.board,
+      turn: g.turn,
+      winner: g.winner,
+      winLine: g.winLine || [],
+      note: g.note || "",
+    };
+  }
+
+  if (g.type === "rps") {
+    const reveal = g.phase === "reveal" || g.status === "finished";
+    return {
+      type: "rps",
+      status: g.status,
+      phase: g.phase,
+      round: g.round,
+      firstTo: 2,
+      players: g.players.map((pid) => ({
+        ...memberInfo(pid),
+        score: g.scores[pid] || 0,
+        picked: Boolean(g.picks[pid]),
+        choice: reveal ? g.picks[pid] || null : pid === memberId ? g.picks[pid] || null : null,
+      })),
+      winner: g.winner,
+      note: g.note || "",
+    };
+  }
+
+  if (g.type === "race") {
+    return {
+      type: "race",
+      status: g.status,
+      round: g.round,
+      totalRounds: g.totalRounds,
+      phrase: g.phrase,
+      category: g.category,
+      scores: room.members.map((m) => ({
+        ...memberInfo(m.id),
+        score: g.scores[m.id] || 0,
+      })),
+      winner: g.winner,
+      note: g.note || "",
+    };
+  }
+
+  if (g.type === "charades") {
+    const isDrawer = g.drawerId === memberId;
+    return {
+      type: "charades",
+      status: g.status,
+      round: g.round,
+      totalRounds: g.totalRounds,
+      drawer: memberInfo(g.drawerId),
+      isDrawer,
+      category: g.category,
+      word: isDrawer || g.status === "finished" || g.revealed ? g.word : null,
+      mask: maskWord(g.word),
+      revealed: Boolean(g.revealed),
+      scores: room.members.map((m) => ({
+        ...memberInfo(m.id),
+        score: g.scores[m.id] || 0,
+      })),
+      winner: g.winner,
+      note: g.note || "",
+    };
+  }
+
+  return null;
+}
+
+function broadcastGameState(room) {
+  if (!room.game) return;
+  for (const m of room.members) {
+    if (m.isBot) continue;
+    const c = clients.get(m.id);
+    if (c) {
+      c.send({
+        t: "game",
+        a: "state",
+        state: serializeGameForMember(room, m.id),
+      });
+    }
+  }
+}
+
+function stopGame(room) {
+  if (!room.game) return;
+  if (room.game.status === "active" || room.game.status === "waiting") {
+    finishGameSession(room, "abandoned", null);
+  }
+  room.game = null;
+  broadcastToRoom(room, { t: "game", a: "stop" });
+}
+
+function startGame(room, gameType, starterId) {
+  if (!["ttt", "rps", "race", "charades"].includes(gameType)) return;
+  if (room.members.length < 2) {
+    const c = clients.get(starterId);
+    if (c) c.send({ t: "game", a: "error", m: "Wait for at least one stranger to join." });
+    return;
+  }
+
+  const sessionId = randomId("gm");
+  recordGameSessionStart({ id: sessionId, roomId: room.id, gameType });
+
+  const starter = room.members.find((m) => m.id === starterId) || room.members[0];
+
+  if (gameType === "ttt") {
+    const opponent =
+      room.mode === "demo"
+        ? room.members.find((m) => m.isBot)
+        : room.members.find((m) => m.id !== starter.id);
+    const players = opponent ? [starter.id, opponent.id] : [starter.id];
+    room.game = {
+      sessionId,
+      type: "ttt",
+      status: players.length === 2 ? "active" : "waiting",
+      round: 1,
+      players,
+      board: Array(9).fill(null),
+      turn: starter.id,
+      winner: null,
+      winLine: [],
+      scores: {},
+      note: `${starter.handle}'s turn.`,
+      recorded: false,
+    };
+    broadcastGameState(room);
+    return;
+  }
+
+  if (gameType === "rps") {
+    const opponent =
+      room.mode === "demo"
+        ? room.members.find((m) => m.isBot)
+        : room.members.find((m) => m.id !== starter.id);
+    const players = opponent ? [starter.id, opponent.id] : [starter.id];
+    const scores = {};
+    players.forEach((id) => (scores[id] = 0));
+    room.game = {
+      sessionId,
+      type: "rps",
+      status: players.length === 2 ? "active" : "waiting",
+      phase: "pick",
+      round: 1,
+      players,
+      picks: {},
+      scores,
+      winner: null,
+      note: "Round 1 · Pick your move.",
+      recorded: false,
+    };
+    broadcastGameState(room);
+    maybeBotPickRps(room);
+    return;
+  }
+
+  if (gameType === "race") {
+    const prompts = getRandomPrompts("race", 3);
+    const scores = {};
+    room.members.forEach((m) => (scores[m.id] = 0));
+    const first = prompts[0] || {
+      text: "Three strangers enter a room and argue about cereal soup.",
+      category: "chaotic",
+    };
+    room.game = {
+      sessionId,
+      type: "race",
+      status: "active",
+      round: 1,
+      totalRounds: Math.max(1, prompts.length),
+      prompts,
+      phrase: first.text,
+      category: first.category,
+      scores,
+      winner: null,
+      note: "Type the exact sentence in the chat box. Fastest wins!",
+      recorded: false,
+    };
+    broadcastGameState(room);
+    scheduleBotRaceAttempt(room);
+    return;
+  }
+
+  if (gameType === "charades") {
+    const prompts = getRandomPrompts("charades", 3);
+    const scores = {};
+    room.members.forEach((m) => (scores[m.id] = 0));
+    const first = prompts[0] || {
+      text: "pizza",
+      category: "food",
+      emojiHint: "🍕🧀🔥",
+    };
+    // Start with a bot drawer in demo mode? Let starter draw round 1 so they see drawer UI,
+    // or alternate smoothly starting from index 0 (starter) -> bot -> bot.
+    const drawerOrder = room.members.map((m) => m.id);
+    const startIdx = Math.max(0, drawerOrder.indexOf(starter.id));
+    room.game = {
+      sessionId,
+      type: "charades",
+      status: "active",
+      round: 1,
+      totalRounds: Math.max(1, prompts.length),
+      prompts,
+      drawerOrder,
+      drawerIndex: startIdx,
+      drawerId: drawerOrder[startIdx],
+      word: first.text,
+      category: first.category,
+      emojiHint: first.emojiHint || "🎭✨",
+      revealed: false,
+      scores,
+      winner: null,
+      note: `${starter.handle} is drawing with emojis!`,
+      recorded: false,
+    };
+    broadcastGameState(room);
+    maybeBotCharadesAction(room);
+  }
+}
+
+function handleGameAction(room, client, msg) {
+  const action = msg.a;
+  if (action === "start") {
+    startGame(room, msg.game, client.id);
+    return;
+  }
+  if (action === "stop") {
+    stopGame(room);
+    return;
+  }
+  const g = room.game;
+  if (!g) return;
+
+  if (action === "join" && (g.type === "ttt" || g.type === "rps")) {
+    if (!g.players.includes(client.id) && g.players.length < 2) {
+      g.players.push(client.id);
+      if (g.scores) g.scores[client.id] = 0;
+      g.status = "active";
+      broadcastGameState(room);
+    }
+    return;
+  }
+
+  if (action === "move" && g.type === "ttt" && g.status === "active") {
+    const idx = Number(msg.cell);
+    if (g.turn !== client.id || !Number.isInteger(idx) || idx < 0 || idx > 8 || g.board[idx]) return;
+    applyTttMove(room, client.id, idx);
+    return;
+  }
+
+  if (action === "pick" && g.type === "rps" && g.status === "active" && g.phase === "pick") {
+    if (!g.players.includes(client.id)) return;
+    if (!["rock", "paper", "scissors"].includes(msg.choice)) return;
+    g.picks[client.id] = msg.choice;
+    maybeResolveRps(room);
+    broadcastGameState(room);
+  }
+}
+
+function applyTttMove(room, playerId, cell) {
+  const g = room.game;
+  if (!g || g.type !== "ttt" || g.status !== "active") return;
+  g.board[cell] = playerId;
+
+  const win = findTttWinner(g.board);
+  if (win) {
+    g.status = "finished";
+    g.winner = win.winner;
+    g.winLine = win.line;
+    const wm = room.members.find((m) => m.id === win.winner);
+    g.note = `${wm ? wm.handle : "Someone"} wins!`;
+    g.scores[win.winner] = 1;
+    finishGameSession(room, "finished", wm ? wm.handle : null);
+    broadcastGameState(room);
+    return;
+  }
+
+  if (g.board.every(Boolean)) {
+    g.status = "finished";
+    g.winner = "draw";
+    g.note = "It's a draw.";
+    finishGameSession(room, "finished", "draw");
+    broadcastGameState(room);
+    return;
+  }
+
+  const nextId = g.players.find((id) => id !== playerId);
+  g.turn = nextId;
+  const nextMember = room.members.find((m) => m.id === nextId);
+  g.note = `${nextMember ? nextMember.handle : "Opponent"}'s turn.`;
+  broadcastGameState(room);
+
+  if (nextMember && nextMember.isBot) {
+    scheduleBotTask(room, 900 + Math.floor(Math.random() * 600), () => {
+      if (!room.game || room.game.type !== "ttt" || room.game.status !== "active") return;
+      if (room.game.turn !== nextMember.id) return;
+      const move = pickBotTttMove(room.game.board, nextMember.id, playerId);
+      if (move !== null) applyTttMove(room, nextMember.id, move);
+    });
+  }
+}
+
+function pickBotTttMove(board, botId, humanId) {
+  const empties = [];
+  for (let i = 0; i < 9; i++) if (!board[i]) empties.push(i);
+  if (empties.length === 0) return null;
+
+  // Win if possible
+  for (const idx of empties) {
+    board[idx] = botId;
+    const win = findTttWinner(board);
+    board[idx] = null;
+    if (win) return idx;
+  }
+  // Block human win
+  for (const idx of empties) {
+    board[idx] = humanId;
+    const win = findTttWinner(board);
+    board[idx] = null;
+    if (win) return idx;
+  }
+  if (!board[4]) return 4;
+  return pickRandom(empties);
+}
+
+function maybeBotPickRps(room) {
+  const g = room.game;
+  if (!g || g.type !== "rps" || g.status !== "active" || g.phase !== "pick") return;
+  for (const pid of g.players) {
+    const m = room.members.find((x) => x.id === pid);
+    if (m && m.isBot && !g.picks[pid]) {
+      scheduleBotTask(room, 900 + Math.floor(Math.random() * 800), () => {
+        if (!room.game || room.game.type !== "rps" || room.game.phase !== "pick") return;
+        if (room.game.picks[pid]) return;
+        room.game.picks[pid] = pickRandom(["rock", "paper", "scissors"]);
+        maybeResolveRps(room);
+        broadcastGameState(room);
+      });
+    }
+  }
+}
+
+function maybeResolveRps(room) {
+  const g = room.game;
+  if (!g || g.type !== "rps" || g.players.length < 2) return;
+  const [p1, p2] = g.players;
+  const c1 = g.picks[p1];
+  const c2 = g.picks[p2];
+  if (!c1 || !c2) return;
+
+  const m1 = room.members.find((m) => m.id === p1);
+  const m2 = room.members.find((m) => m.id === p2);
+
+  g.phase = "reveal";
+  if (c1 === c2) {
+    g.note = `Tie! Both picked ${c1}.`;
+  } else {
+    const p1Wins =
+      (c1 === "rock" && c2 === "scissors") ||
+      (c1 === "paper" && c2 === "rock") ||
+      (c1 === "scissors" && c2 === "paper");
+    const winId = p1Wins ? p1 : p2;
+    const wm = p1Wins ? m1 : m2;
+    g.scores[winId] = (g.scores[winId] || 0) + 1;
+    g.note = `${wm ? wm.handle : "Player"} wins round ${g.round}!`;
+
+    if (g.scores[winId] >= 2) {
+      g.status = "finished";
+      g.winner = winId;
+      g.note = `${wm ? wm.handle : "Player"} wins the match!`;
+      finishGameSession(room, "finished", wm ? wm.handle : null);
+      return;
+    }
+  }
+
+  scheduleBotTask(room, 2200, () => {
+    if (!room.game || room.game.type !== "rps" || room.game.status !== "active") return;
+    room.game.round += 1;
+    room.game.phase = "pick";
+    room.game.picks = {};
+    room.game.note = `Round ${room.game.round} · Pick your move.`;
+    broadcastGameState(room);
+    maybeBotPickRps(room);
+  });
+}
+
+function scheduleBotRaceAttempt(room) {
+  const g = room.game;
+  if (!g || g.type !== "race" || g.status !== "active" || room.mode !== "demo") return;
+  const bots = room.members.filter((m) => m.isBot);
+  if (bots.length === 0) return;
+  const targetRound = g.round;
+  const racer = pickRandom(bots);
+  const delay = Math.max(8500, g.phrase.length * 165);
+  scheduleBotTask(room, delay, () => {
+    if (!room.game || room.game.type !== "race" || room.game.status !== "active") return;
+    if (room.game.round !== targetRound) return;
+    botSay(room, racer, g.phrase, 400, 1200);
+  });
+}
+
+function checkRaceWin(room, senderMember, text) {
+  const g = room.game;
+  if (!g || g.type !== "race" || g.status !== "active") return;
+  if (normalizePhrase(text) !== normalizePhrase(g.phrase)) return;
+
+  g.scores[senderMember.id] = (g.scores[senderMember.id] || 0) + 1;
+  if (g.round >= g.totalRounds) {
+    finishMultiRoundGame(room);
+    return;
+  }
+
+  g.note = `${senderMember.handle} took round ${g.round}! Next sentence in 2s…`;
+  broadcastGameState(room);
+  broadcastToRoom(room, { t: "system", m: `${senderMember.handle} won Race round ${g.round}!` });
+
+  const completedRound = g.round;
+  scheduleBotTask(room, 2000, () => {
+    if (!room.game || room.game.type !== "race" || room.game.round !== completedRound) return;
+    g.round += 1;
+    const nextPrompt = g.prompts[g.round - 1];
+    g.phrase = nextPrompt ? nextPrompt.text : g.phrase;
+    g.category = nextPrompt ? nextPrompt.category : g.category;
+    g.note = `Round ${g.round}/${g.totalRounds} — Go!`;
+    broadcastGameState(room);
+    scheduleBotRaceAttempt(room);
+  });
+}
+
+function checkCharadesGuess(room, senderMember, text) {
+  const g = room.game;
+  if (!g || g.type !== "charades" || g.status !== "active" || g.revealed) return;
+  if (senderMember.id === g.drawerId) return;
+
+  const guess = normalizePhrase(text);
+  const target = normalizePhrase(g.word);
+  if (guess !== target) return;
+
+  g.revealed = true;
+  g.scores[senderMember.id] = (g.scores[senderMember.id] || 0) + 1;
+  if (g.drawerId) {
+    g.scores[g.drawerId] = (g.scores[g.drawerId] || 0) + 1;
+  }
+
+  broadcastToRoom(room, {
+    t: "system",
+    m: `${senderMember.handle} guessed "${g.word}"!`,
+  });
+  g.note = `${senderMember.handle} guessed it: ${g.word}!`;
+  broadcastGameState(room);
+
+  scheduleBotTask(room, 2200, () => {
+    advanceCharadesRound(room, false);
+  });
+}
+
+function advanceCharadesRound(room, drawerLeft = false) {
+  const g = room.game;
+  if (!g || g.type !== "charades") return;
+  if (!drawerLeft && g.round >= g.totalRounds) {
+    finishMultiRoundGame(room);
+    return;
+  }
+  if (room.members.length < 2) {
+    g.status = "abandoned";
+    g.note = "Not enough players left.";
+    finishGameSession(room, "abandoned", null);
+    broadcastGameState(room);
+    return;
+  }
+
+  g.round = Math.min(g.totalRounds, drawerLeft ? g.round : g.round + 1);
+  g.drawerOrder = room.members.map((m) => m.id);
+  g.drawerIndex = (g.drawerIndex + 1) % g.drawerOrder.length;
+  g.drawerId = g.drawerOrder[g.drawerIndex];
+  const nextPrompt = g.prompts[(g.round - 1) % g.prompts.length];
+  if (nextPrompt) {
+    g.word = nextPrompt.text;
+    g.category = nextPrompt.category;
+    g.emojiHint = nextPrompt.emojiHint || "🎭✨";
+  }
+  g.revealed = false;
+  const drawer = room.members.find((m) => m.id === g.drawerId);
+  g.note = `${drawer ? drawer.handle : "Someone"} is drawing with emojis!`;
+  broadcastGameState(room);
+  maybeBotCharadesAction(room);
+}
+
+function maybeBotCharadesAction(room) {
+  const g = room.game;
+  if (!g || g.type !== "charades" || g.status !== "active" || room.mode !== "demo") return;
+  const drawer = room.members.find((m) => m.id === g.drawerId);
+  if (drawer && drawer.isBot) {
+    botSay(room, drawer, g.emojiHint || "🎭✨🤔", 800, 1800);
+  }
+}
+
+function finishMultiRoundGame(room) {
+  const g = room.game;
+  g.status = "finished";
+  let topId = null;
+  let topScore = -1;
+  let tie = false;
+  for (const m of room.members) {
+    const sc = g.scores[m.id] || 0;
+    if (sc > topScore) {
+      topScore = sc;
+      topId = m.id;
+      tie = false;
+    } else if (sc === topScore) {
+      tie = true;
+    }
+  }
+  const wm = tie ? null : room.members.find((m) => m.id === topId);
+  g.winner = tie ? "draw" : topId;
+  g.note = tie ? "Game over — it's a tie!" : `${wm ? wm.handle : "Player"} wins the game!`;
+  finishGameSession(room, "finished", tie ? "draw" : wm ? wm.handle : null);
+  broadcastGameState(room);
+}
+
+function handleDemoBotReply(room, userMessage) {
+  if (room.mode !== "demo") return;
+  const bots = room.members.filter((m) => m.isBot);
+  if (bots.length === 0) return;
+
+  // Don't interrupt active charades guessing with random chatter if user draws emojis
+  if (room.game && room.game.type === "charades" && room.game.status === "active") {
+    const drawer = room.members.find((m) => m.id === room.game.drawerId);
+    if (drawer && !drawer.isBot && !room.game.revealed) {
+      const guesser = pickRandom(bots);
+      const lower = userMessage.toLowerCase();
+      if (Math.random() < 0.45 && !lower.includes(room.game.word.toLowerCase())) {
+        botSay(room, guesser, pickRandom(["hmm is it a food?", "wait... a movie?", "thinking 🤔"]), 900, 2200);
+      }
+      return;
+    }
+  }
+
+  const lower = userMessage.toLowerCase();
+  const responder = pickRandom(bots);
+  let reply;
+
+  if (/\b(hi|hello|hey|yo|sup|helo)\b/.test(lower)) {
+    reply = pickRandom([
+      `hey! how's your day going?`,
+      `yo! glad the 3-person room actually feels cozy`,
+      `hiii from ${responder.name} 😄`,
+    ]);
+  } else if (lower.includes("game") || lower.includes("play") || lower.includes("ttt")) {
+    reply = `hit the Games button up top — I'm down for Tic-Tac-Toe or Typing Race!`;
+  } else if (lower.includes("where") || lower.includes("from")) {
+    reply = `flags are shuffled randomly for fun, so today I'm repping ${responder.name}!`;
+  } else if (lower.includes("?")) {
+    reply = pickRandom([
+      `honestly? tough question, I'd pick chaotic option B`,
+      `good question — what about the other person here?`,
+      `definitely at 3am that makes total sense`,
+    ]);
+  } else {
+    reply = pickRandom([
+      `wait that's actually hilarious`,
+      `respectfully, I feel that energy`,
+      `true true — 3 strangers always gives better chats than 4`,
+      `no way 😂 say more`,
+    ]);
+  }
+
+  botSay(room, responder, reply, 700, 1700 + Math.floor(Math.random() * 900));
+}
+
+// =============================================================================
+// HTTP Request Handler
+// =============================================================================
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data, null, 2);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(body);
+}
+
+function parseJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+      if (raw.length > 16384) {
+        reject(new Error("Payload too large"));
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        reject(new Error("Invalid JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  const pathname = reqUrl.pathname;
+
+  // --- API routes ---
+  if (pathname === "/api/config" && req.method === "GET") {
+    return sendJson(res, 200, readStaticConfig());
+  }
+
+  if (pathname === "/api/ads" && req.method === "GET") {
+    return sendJson(res, 200, { slots: getSponsorSlots() });
+  }
+
+  if (pathname === "/api/geo" && req.method === "GET") {
+    const picked = pickRandom(getActiveCountries());
+    return sendJson(res, 200, picked);
+  }
+
+  if (pathname === "/api/stats" && req.method === "GET") {
+    const metrics = getMetricsSummary();
+    return sendJson(res, 200, {
+      live: {
+        online: clients.size,
+        rooms: rooms.size,
+        queue: waitingQueue.length,
+        maxPlayers: MAX_ROOM_SIZE,
+      },
+      ...metrics,
+    });
+  }
+
+  if (pathname === "/api/report" && req.method === "POST") {
+    try {
+      const body = await parseJsonBody(req);
+      const reason = String(body.reason || "").trim().slice(0, 300);
+      if (reason.length < 2) {
+        return sendJson(res, 400, { ok: false, error: "Please share a short reason." });
+      }
+      recordReport({
+        roomId: body.roomId ? String(body.roomId) : null,
+        reporterHandle: String(body.reporterHandle || "Anonymous").slice(0, 60),
+        targetHandle: body.targetHandle ? String(body.targetHandle).slice(0, 60) : null,
+        reason,
+      });
+      return sendJson(res, 201, { ok: true });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (pathname === "/api/sponsor-inquiry" && req.method === "POST") {
+    try {
+      const body = await parseJsonBody(req);
+      const brand = String(body.brand || "").trim();
+      const email = String(body.email || "").trim();
+      const slot = String(body.slot || "Saturn").trim();
+      if (!brand || !email || !email.includes("@")) {
+        return sendJson(res, 400, { ok: false, error: "Brand name and valid email are required." });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        message: `Saved inquiry preview for ${brand} (${slot}). Configure contactEmail in public/config.json to route live emails.`,
+      });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // --- Static files & SPA fallback ---
+  const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, "");
+  let targetFile = path.join(PUBLIC_DIR, safePath === "/" ? "index.html" : safePath);
+
+  if (!fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
+    // History API SPA routes fall back to index.html
+    if (!path.extname(pathname)) {
+      targetFile = path.join(PUBLIC_DIR, "index.html");
+    } else {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not found");
+      return;
+    }
+  }
+
+  const ext = path.extname(targetFile).toLowerCase();
+  const contentType = MIME_TYPES[ext] || "application/octet-stream";
+  res.writeHead(200, { "Content-Type": contentType });
+  fs.createReadStream(targetFile).pipe(res);
+});
+
+// =============================================================================
+// WebSocket Upgrade Handling
+// =============================================================================
+
+server.on("upgrade", (req, socket) => {
+  const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  if (reqUrl.pathname !== "/ws") {
+    socket.destroy();
+    return;
+  }
+
+  const key = req.headers["sec-websocket-key"];
+  if (!key) {
+    socket.destroy();
+    return;
+  }
+
+  const accept = crypto.createHash("sha1").update(key + WS_GUID).digest("base64");
+  const headers = [
+    "HTTP/1.1 101 Switching Protocols",
+    "Upgrade: websocket",
+    "Connection: Upgrade",
+    `Sec-WebSocket-Accept: ${accept}`,
+    "",
+    "",
+  ];
+  socket.write(headers.join("\r\n"));
+
+  const client = createWsClient(socket);
+  clients.set(client.id, client);
+  broadcastStats();
+
+  client.onMessage = (msg) => {
+    const t = msg.t;
+
+    if (t === "join") {
+      enqueueHuman(client, {
+        preferredGame: typeof msg.game === "string" ? msg.game : null,
+        demo: Boolean(msg.demo),
+      });
+      return;
+    }
+
+    if (t === "next") {
+      enqueueHuman(client, { demo: Boolean(msg.demo) });
+      return;
+    }
+
+    if (!client.roomId) return;
+    const room = rooms.get(client.roomId);
+    if (!room || !client.member) return;
+
+    if (t === "typing") {
+      broadcastToRoom(room, { t: "typing", from: client.id, handle: client.member.handle }, client.id);
+      return;
+    }
+
+    if (t === "stop") {
+      broadcastToRoom(room, { t: "stop", from: client.id }, client.id);
+      return;
+    }
+
+    if (t === "msg") {
+      const text = String(msg.m || "").trim().slice(0, MAX_MSG_LENGTH);
+      if (!text) return;
+
+      incrementMetric("messages_sent", 1);
+      broadcastToRoom(
+        room,
+        {
+          t: "msg",
+          m: text,
+          from: client.id,
+          code: client.member.code,
+          name: client.member.name,
+          accentHex: client.member.accentHex,
+          handle: client.member.handle,
+        },
+        client.id
+      );
+
+      // Check active room-wide games
+      if (room.game && room.game.type === "race" && room.game.status === "active") {
+        checkRaceWin(room, client.member, text);
+        return;
+      }
+      if (room.game && room.game.type === "charades" && room.game.status === "active") {
+        checkCharadesGuess(room, client.member, text);
+      }
+
+      handleDemoBotReply(room, text);
+      return;
+    }
+
+    if (t === "game") {
+      handleGameAction(room, client, msg);
+    }
+  };
+});
+
+server.listen(PORT, () => {
+  console.log(`3strangers running at http://localhost:${PORT}`);
+  console.log(`WebSocket endpoint ready at ws://localhost:${PORT}/ws`);
+});

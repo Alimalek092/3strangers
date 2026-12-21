@@ -1,0 +1,16 @@
+{
+  "name": "3strangers",
+  "version": "1.0.0",
+  "description": "Ephemeral 3-person anonymous group chat with live mini-games — zero signups, zero chat history.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node -e \"import('./db/database.js').then(m => { m.initDb({ forceReseed: true }); console.log('Database seeded.'); })\""
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "license": "MIT"
+}
