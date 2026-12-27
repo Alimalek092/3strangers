@@ -136,6 +136,13 @@ function setOnlineDisplay(n) {
 // Config & Sponsors Hydration (API -> static JSON fallback)
 // =============================================================================
 
+function getApiBase() {
+  if (state.config.wsUrl) {
+    return state.config.wsUrl.replace(/^ws/, "http").replace(/\/+$/, "");
+  }
+  return "";
+}
+
 async function fetchJsonSafe(url) {
   try {
     const res = await fetch(url, { cache: "no-store" });
@@ -149,18 +156,19 @@ async function fetchJsonSafe(url) {
 }
 
 async function loadBootstrapData() {
-  const apiCfg = await fetchJsonSafe("/api/config");
-  const staticCfg = apiCfg || (await fetchJsonSafe("/config.json"));
+  // Load static config first so Vercel knows the Render backend URL with zero 404s
+  const staticCfg = (await fetchJsonSafe("/config.json")) || (await fetchJsonSafe("/api/config"));
   if (staticCfg) state.config = { ...state.config, ...staticCfg };
 
-  const adsData = await fetchJsonSafe("/api/ads");
+  const apiBase = getApiBase();
+  const adsData = await fetchJsonSafe(`${apiBase}/api/ads`);
   if (adsData && Array.isArray(adsData.slots)) {
     state.sponsors = adsData.slots;
   } else {
     state.sponsors = [];
   }
 
-  const stats = await fetchJsonSafe("/api/stats");
+  const stats = await fetchJsonSafe(`${apiBase}/api/stats`);
   if (stats && stats.live && typeof stats.live.online === "number") {
     setOnlineDisplay(stats.live.online);
   } else if (!state.config.simulateOnlineCount) {
@@ -1351,7 +1359,7 @@ el.sponsorForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const formData = new FormData(el.sponsorForm);
   try {
-    const res = await fetch("/api/sponsor-inquiry", {
+    const res = await fetch(`${getApiBase()}/api/sponsor-inquiry`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1377,7 +1385,7 @@ el.reportForm.addEventListener("submit", async (e) => {
   const formData = new FormData(el.reportForm);
   const me = getMemberById(state.youId);
   try {
-    const res = await fetch("/api/report", {
+    const res = await fetch(`${getApiBase()}/api/report`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

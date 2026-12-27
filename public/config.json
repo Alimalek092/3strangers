@@ -3,7 +3,7 @@
   "maxPlayers": 3,
   "verify": false,
   "siteKey": null,
-  "wsUrl": null,
+  "wsUrl": "https://threestrangers-server.onrender.com",
   "donateUrl": "",
   "contactEmail": "",
   "simulateOnlineCount": false
