@@ -1439,6 +1439,8 @@ window.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("popstate", () => applyRoute(new URL(window.location.href)));
+window.addEventListener("pagehide", () => disconnectChat());
+window.addEventListener("beforeunload", () => disconnectChat());
 
 // Boot
 loadBootstrapData().then(() => applyRoute(new URL(window.location.href)));

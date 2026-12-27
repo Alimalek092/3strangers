@@ -115,6 +115,7 @@ function createWsClient(socket) {
   const client = {
     id: randomId("usr"),
     socket,
+    isAlive: true,
     roomId: null,
     member: null,
     isBot: false,
@@ -128,6 +129,14 @@ function createWsClient(socket) {
         client.close();
       }
     },
+    ping() {
+      if (closed || socket.destroyed) return;
+      try {
+        socket.write(encodeWsFrame(0x9, Buffer.alloc(0)));
+      } catch {
+        client.close();
+      }
+    },
     pong(data) {
       if (closed || socket.destroyed) return;
       try {
@@ -135,6 +144,16 @@ function createWsClient(socket) {
       } catch {
         client.close();
       }
+    },
+    terminate() {
+      if (closed) return;
+      closed = true;
+      try {
+        socket.destroy();
+      } catch {
+        // Ignore already-destroyed sockets
+      }
+      handleClientDisconnect(client);
     },
     close() {
       if (closed) return;
@@ -194,10 +213,12 @@ function createWsClient(socket) {
         return;
       }
       if (opcode === 0x9) {
+        client.isAlive = true;
         client.pong(payload);
         continue;
       }
       if (opcode === 0xA) {
+        client.isAlive = true;
         continue;
       }
       if (opcode === 0x1 && client.onMessage) {
@@ -1446,6 +1467,19 @@ server.on("upgrade", (req, socket) => {
     }
   };
 });
+
+// Periodic ping/pong heartbeat so dead/ghost sockets never inflate online counts or block queues
+const heartbeatTimer = setInterval(() => {
+  for (const c of Array.from(clients.values())) {
+    if (!c.isAlive) {
+      c.terminate();
+      continue;
+    }
+    c.isAlive = false;
+    c.ping();
+  }
+}, 25000);
+if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`3strangers running at http://0.0.0.0:${PORT}`);

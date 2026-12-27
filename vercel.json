@@ -5,11 +5,7 @@
   "buildCommand": "",
   "installCommand": "",
   "outputDirectory": "public",
-  "cleanUrls": true,
   "rewrites": [
-    { "source": "/play", "destination": "/index.html" },
-    { "source": "/donate", "destination": "/index.html" },
-    { "source": "/chat", "destination": "/index.html" },
-    { "source": "/((?!.*\\..*).*)", "destination": "/index.html" }
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
