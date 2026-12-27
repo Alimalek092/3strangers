@@ -475,27 +475,28 @@ function tryMatchQueue() {
     }
   }
 
-  // Third: if 2 humans wait together, match them into an open 2/3 room after delay
-  if (waitingQueue.length === 2 && !partialMatchTimer) {
+  // Third: if 2 to 5 humans wait together, match them all into an open room after delay
+  if (waitingQueue.length >= 2 && !partialMatchTimer) {
     partialMatchTimer = setTimeout(() => {
       partialMatchTimer = null;
-      if (waitingQueue.length >= 2) {
-        const pair = waitingQueue.splice(0, 2).filter((c) => clients.has(c.id));
-        if (pair.length < 2) {
-          pair.forEach((c) => waitingQueue.unshift(c));
-          return;
+      while (waitingQueue.length >= 2) {
+        const group = waitingQueue.splice(0, MAX_ROOM_SIZE).filter((c) => clients.has(c.id));
+        if (group.length < 2) {
+          group.forEach((c) => waitingQueue.unshift(c));
+          break;
         }
         const room = createRoom("live");
-        for (const c of pair) {
+        for (const c of group) {
           addHumanToRoom(room, c);
         }
         sendRoomRoster(room);
-        const starter = pair.find((c) => c.preferredGame);
+        const starter = group.find((c) => c.preferredGame);
         if (starter) {
           startGame(room, starter.preferredGame, starter.id);
-          pair.forEach((c) => (c.preferredGame = null));
+          group.forEach((c) => (c.preferredGame = null));
         }
       }
+      broadcastStats();
     }, PARTIAL_MATCH_DELAY_MS);
   } else if (waitingQueue.length < 2 && partialMatchTimer) {
     clearTimeout(partialMatchTimer);
@@ -1484,6 +1485,10 @@ server.on("upgrade", (req, socket) => {
     }
 
     if (t === "msg") {
+      const now = Date.now();
+      if (client.lastMsgAt && now - client.lastMsgAt < 250) return;
+      client.lastMsgAt = now;
+
       const text = String(msg.m || "").trim().slice(0, MAX_MSG_LENGTH);
       if (!text) return;
 
