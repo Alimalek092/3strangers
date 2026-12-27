@@ -1113,6 +1113,22 @@ code {
   font-weight: 600;
 }
 
+.flag-img {
+  display: inline-block;
+  width: 20px;
+  height: 14px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid rgba(20, 24, 36, 0.14);
+  flex-shrink: 0;
+}
+
+.flag-img--lg {
+  width: 34px;
+  height: 24px;
+  border-radius: 5px;
+}
+
 .flag-badge {
   display: inline-flex;
   align-items: center;

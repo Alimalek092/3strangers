@@ -67,6 +67,51 @@ function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+function normalizeCountryCode(raw) {
+  const code = String(raw || "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return null;
+  try {
+    const name = regionNames.of(code);
+    if (!name || name === code) return null;
+    return code.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function deterministicAccent(code) {
+  const palette = ["#5b4bff", "#ff6b57", "#18b88a", "#f59e0b", "#0ea5e9", "#8b5cf6", "#e11d48", "#0d9488"];
+  let hash = 0;
+  for (let i = 0; i < code.length; i++) hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
+  return palette[hash % palette.length];
+}
+
+function buildHumanIdentity(rawCode, room) {
+  const code = normalizeCountryCode(rawCode);
+  if (!code) {
+    const sameCount = room ? room.members.filter((m) => m.code === "gl").length : 0;
+    return {
+      code: "gl",
+      name: "Visitor",
+      accentHex: "#5b4bff",
+      handle: sameCount > 0 ? `Visitor ${sameCount + 1}` : "Visitor",
+    };
+  }
+  const pool = getActiveCountries();
+  const match = pool.find((c) => c.code.toLowerCase() === code);
+  const name = match ? match.name : regionNames.of(code.toUpperCase()) || code.toUpperCase();
+  const accentHex = match ? match.accentHex : deterministicAccent(code);
+  const sameNameCount = room ? room.members.filter((m) => m.name === name).length : 0;
+  return {
+    code,
+    name,
+    accentHex,
+    handle: sameNameCount > 0 ? `${name} ${sameNameCount + 1}` : name,
+  };
+}
+
 function pickDistinctCountry(room) {
   const pool = getActiveCountries();
   const usedCodes = new Set(room ? room.members.map((m) => m.code) : []);
@@ -78,7 +123,7 @@ function pickDistinctCountry(room) {
   return {
     code: chosen.code,
     name: chosen.name,
-    accentHex: chosen.accentHex || "#f6c445",
+    accentHex: chosen.accentHex || "#5b4bff",
     handle,
   };
 }
@@ -343,7 +388,7 @@ function createRoom(mode = "live") {
 }
 
 function addHumanToRoom(room, client) {
-  const identity = pickDistinctCountry(room);
+  const identity = buildHumanIdentity(client.detectedCountry, room);
   const member = {
     id: client.id,
     code: identity.code,
@@ -1392,6 +1437,11 @@ server.on("upgrade", (req, socket) => {
   socket.write(headers.join("\r\n"));
 
   const client = createWsClient(socket);
+  client.detectedCountry =
+    normalizeCountryCode(req.headers["cf-ipcountry"]) ||
+    normalizeCountryCode(req.headers["x-vercel-ip-country"]) ||
+    normalizeCountryCode(req.headers["x-country-code"]) ||
+    null;
   clients.set(client.id, client);
   broadcastStats();
 
@@ -1399,6 +1449,10 @@ server.on("upgrade", (req, socket) => {
     const t = msg.t;
 
     if (t === "join") {
+      if (msg.country) {
+        const verified = normalizeCountryCode(msg.country);
+        if (verified) client.detectedCountry = verified;
+      }
       enqueueHuman(client, {
         preferredGame: typeof msg.game === "string" ? msg.game : null,
         demo: Boolean(msg.demo),
@@ -1407,6 +1461,10 @@ server.on("upgrade", (req, socket) => {
     }
 
     if (t === "next") {
+      if (msg.country) {
+        const verified = normalizeCountryCode(msg.country);
+        if (verified) client.detectedCountry = verified;
+      }
       enqueueHuman(client, { demo: Boolean(msg.demo) });
       return;
     }

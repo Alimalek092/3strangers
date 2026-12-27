@@ -25,6 +25,8 @@ const state = {
   route: "/",
   preferredGame: null,
   demoMode: false,
+  myCountry: null, // real ISO-3166 alpha-2 code detected once per session (never shuffled!)
+  countryLookupPromise: null,
 
   ws: null,
   reconnectAttempts: 0,
@@ -108,13 +110,67 @@ function showToast(text) {
   }, 3200);
 }
 
-function makeFlagBadge(code, accentHex = "#5da9e9", large = false) {
+function makeFlagBadge(code, accentHex = "#5b4bff", large = false) {
+  const clean = String(code || "").toLowerCase();
+  if (/^[a-z]{2}$/.test(clean) && clean !== "gl" && clean !== "xx") {
+    const img = document.createElement("img");
+    img.src = `https://flagcdn.com/w40/${clean}.png`;
+    img.alt = clean.toUpperCase();
+    img.className = large ? "flag-img flag-img--lg" : "flag-img";
+    img.loading = "lazy";
+    img.addEventListener("error", () => {
+      const fb = document.createElement("span");
+      fb.className = large ? "flag-badge flag-badge--lg" : "flag-badge";
+      fb.style.backgroundColor = accentHex || "#5b4bff";
+      fb.textContent = clean.toUpperCase();
+      fb.setAttribute("aria-hidden", "true");
+      img.replaceWith(fb);
+    });
+    return img;
+  }
   const span = document.createElement("span");
   span.className = large ? "flag-badge flag-badge--lg" : "flag-badge";
-  span.style.backgroundColor = accentHex || "#5da9e9";
-  span.textContent = (code || "??").slice(0, 2).toUpperCase();
+  span.style.backgroundColor = accentHex || "#5b4bff";
+  span.textContent = clean === "gl" ? "🌐" : (code || "??").slice(0, 2).toUpperCase();
   span.setAttribute("aria-hidden", "true");
   return span;
+}
+
+async function detectMyCountry() {
+  if (state.myCountry) return state.myCountry;
+  if (state.countryLookupPromise) return state.countryLookupPromise;
+
+  state.countryLookupPromise = (async () => {
+    const fetchWithTimeout = async (url) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 2200);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const a = await fetchWithTimeout("https://api.country.is/");
+    if (a && typeof a.country === "string" && /^[A-Za-z]{2}$/.test(a.country)) {
+      state.myCountry = a.country.toLowerCase();
+      return state.myCountry;
+    }
+
+    const b = await fetchWithTimeout("https://get.geojs.io/v1/ip/country.json");
+    if (b && typeof b.country === "string" && /^[A-Za-z]{2}$/.test(b.country)) {
+      state.myCountry = b.country.toLowerCase();
+      return state.myCountry;
+    }
+
+    return null;
+  })();
+
+  return state.countryLookupPromise;
 }
 
 function getMemberById(id) {
@@ -184,6 +240,8 @@ async function loadBootstrapData() {
   if (state.config.simulateOnlineCount) {
     startSimulatedTicker();
   }
+  // Warm up real country detection in the background (non-blocking)
+  detectMyCountry();
 }
 
 function startSimulatedTicker() {
@@ -394,12 +452,16 @@ const localDemo = {
       { code: "ca", name: "Canada", accentHex: "#d94141" },
       { code: "no", name: "Norway", accentHex: "#c93f3f" },
     ].sort(() => Math.random() - 0.5);
-    const you = { id: "local_you", ...pool[0], handle: pool[0].name, isBot: false };
-    const b1 = { id: "local_b1", ...pool[1], handle: pool[1].name, isBot: true };
-    const b2 = { id: "local_b2", ...pool[2], handle: pool[2].name, isBot: true };
-    const b3 = { id: "local_b3", ...pool[3], handle: pool[3].name, isBot: true };
-    const b4 = { id: "local_b4", ...pool[4], handle: pool[4].name, isBot: true };
-    const b5 = { id: "local_b5", ...pool[5], handle: pool[5].name, isBot: true };
+    const myCode = state.myCountry;
+    const you = myCode
+      ? { id: "local_you", code: myCode, name: myCode.toUpperCase(), accentHex: "#5b4bff", handle: myCode.toUpperCase(), isBot: false }
+      : { id: "local_you", code: "gl", name: "Visitor", accentHex: "#5b4bff", handle: "Visitor", isBot: false };
+    const botPool = pool.filter((c) => c.code !== myCode);
+    const b1 = { id: "local_b1", ...botPool[0], handle: botPool[0].name, isBot: true };
+    const b2 = { id: "local_b2", ...botPool[1], handle: botPool[1].name, isBot: true };
+    const b3 = { id: "local_b3", ...botPool[2], handle: botPool[2].name, isBot: true };
+    const b4 = { id: "local_b4", ...botPool[3], handle: botPool[3].name, isBot: true };
+    const b5 = { id: "local_b5", ...botPool[4], handle: botPool[4].name, isBot: true };
     this.room = { id: "demo_local", members: [you, b1, b2, b3, b4, b5], game: null };
 
     handleServerMessage({ t: "room", id: this.room.id, demo: true, you: you.id, members: this.room.members });
@@ -657,10 +719,13 @@ function connectChat() {
   const ws = new WebSocket(getWsUrl());
   state.ws = ws;
 
-  ws.addEventListener("open", () => {
+  ws.addEventListener("open", async () => {
     state.reconnectAttempts = 0;
+    const country = await detectMyCountry();
+    if (state.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
     sendWs({
       t: "join",
+      country,
       game: state.preferredGame,
       demo: state.demoMode,
     });
@@ -828,6 +893,7 @@ function renderPeerBanner() {
     return;
   }
 
+  const me = state.members.find((m) => m.id === state.youId);
   const others = state.members.filter((m) => m.id !== state.youId);
   if (others.length === 0) {
     banner.innerHTML = `<strong>Nobody else is here right now.</strong>`;
@@ -837,6 +903,14 @@ function renderPeerBanner() {
   const title = document.createElement("strong");
   title.textContent = `You + ${others.length} ${others.length === 1 ? "stranger" : "strangers"}`;
   banner.appendChild(title);
+
+  if (me) {
+    const mePill = document.createElement("span");
+    mePill.className = "peer-pill";
+    mePill.appendChild(makeFlagBadge(me.code, me.accentHex, false));
+    mePill.appendChild(document.createTextNode(`${me.handle} (you)`));
+    banner.appendChild(mePill);
+  }
 
   for (const peer of others) {
     const pill = document.createElement("span");
@@ -853,7 +927,7 @@ function renderPeerBanner() {
     banner.appendChild(badge);
   } else {
     const note = document.createElement("span");
-    note.textContent = "· flags shuffled randomly for fun 🌍";
+    note.textContent = "· real country flags";
     banner.appendChild(note);
   }
 }
@@ -977,7 +1051,7 @@ function triggerSkipOrNext() {
   state.skipArmedUntil = 0;
   state.game = null;
   renderGameBar();
-  sendWs({ t: "next", demo: state.demoMode });
+  sendWs({ t: "next", country: state.myCountry, demo: state.demoMode });
   updateComposerButtons();
 }
 
@@ -1316,7 +1390,7 @@ el.demoFallbackBtn.addEventListener("click", () => {
     state.preferredGame = null;
     return;
   }
-  sendWs({ t: "join", demo: true, game: state.preferredGame });
+  sendWs({ t: "join", country: state.myCountry, demo: true, game: state.preferredGame });
 });
 
 el.retryButton.addEventListener("click", () => connectChat());
