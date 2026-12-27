@@ -1,17 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs>
-    <linearGradient id="fbg6" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#6c5cff"/>
-      <stop offset="100%" stop-color="#4836e8"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#fbg6)"/>
-  <polygon points="32,12.5 49,22.2 49,41.8 32,51.5 15,41.8 15,22.2" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2.6" stroke-linejoin="round"/>
-  <circle cx="32" cy="12.5" r="5.4" fill="#ffffff"/>
-  <circle cx="49" cy="22.2" r="5.4" fill="#ff7866"/>
-  <circle cx="49" cy="41.8" r="5.4" fill="#ffd166"/>
-  <circle cx="32" cy="51.5" r="5.4" fill="#2bd4a2"/>
-  <circle cx="15" cy="41.8" r="5.4" fill="#63d2ff"/>
-  <circle cx="15" cy="22.2" r="5.4" fill="#f7a8ff"/>
-  <text x="32" y="37" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="16" font-weight="900" fill="#ffffff">6</text>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="18" fill="#f6c445" stroke="#3b2b21" stroke-width="3.6"/>
+  <polygon points="32,14 47.6,23 47.6,41 32,50 16.4,41 16.4,23" fill="none" stroke="#3b2b21" stroke-width="3.2" stroke-linejoin="round"/>
+  <circle cx="32" cy="32" r="10" fill="#3b2b21"/>
+  <text x="32" y="37.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="900" fill="#fffdf7">6</text>
+  <circle cx="32" cy="14" r="5.8" fill="#fffdf7" stroke="#3b2b21" stroke-width="2.8"/>
+  <circle cx="47.6" cy="23" r="5.8" fill="#ffb8b0" stroke="#3b2b21" stroke-width="2.8"/>
+  <circle cx="47.6" cy="41" r="5.8" fill="#fff4c9" stroke="#3b2b21" stroke-width="2.8"/>
+  <circle cx="32" cy="50" r="5.8" fill="#8ad8c4" stroke="#3b2b21" stroke-width="2.8"/>
+  <circle cx="16.4" cy="41" r="5.8" fill="#b8d9ff" stroke="#3b2b21" stroke-width="2.8"/>
+  <circle cx="16.4" cy="23" r="5.8" fill="#f7c6ff" stroke="#3b2b21" stroke-width="2.8"/>
 </svg>

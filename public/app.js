@@ -1520,32 +1520,5 @@ window.addEventListener("popstate", () => applyRoute(new URL(window.location.hre
 window.addEventListener("pagehide", () => disconnectChat());
 window.addEventListener("beforeunload", () => disconnectChat());
 
-// Theme Toggle (Light / Dark Night Lounge)
-function applyTheme(theme) {
-  const next = theme === "dark" ? "dark" : "light";
-  document.documentElement.dataset.theme = next;
-  const meta = document.getElementById("meta-theme-color");
-  if (meta) meta.setAttribute("content", next === "dark" ? "#0d1018" : "#f5f6fb");
-  try {
-    localStorage.setItem("6s-theme", next);
-  } catch {
-    // Ignore storage restriction
-  }
-}
-
-try {
-  const saved = localStorage.getItem("6s-theme");
-  if (saved === "dark" || saved === "light") applyTheme(saved);
-} catch {
-  // Keep default light theme
-}
-
-document.addEventListener("click", (e) => {
-  if (e.target.closest("[data-toggle-theme]")) {
-    const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    applyTheme(cur === "dark" ? "light" : "dark");
-  }
-});
-
 // Boot
 loadBootstrapData().then(() => applyRoute(new URL(window.location.href)));
