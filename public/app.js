@@ -1,7 +1,7 @@
 "use strict";
 
 // =============================================================================
-// 3strangers SPA Client (Zero external JS dependencies)
+// 6strangers SPA Client (Zero external JS dependencies)
 // Routes: /, /play, /donate, /chat (?game=<kind>&demo=1)
 // =============================================================================
 
@@ -281,7 +281,7 @@ function renderSponsors() {
   featCard.className = "sponsor-featured";
   featCard.innerHTML = `
     <span class="sponsor-ad-pill">Ad</span>
-    <div class="sponsor-icon" aria-hidden="true">${escapeHtml(featured.iconLabel || "6S")}</div>
+    <img src="/logo.svg?v=e2" alt="" width="68" height="68" class="sponsor-icon-img">
     <div>
       <div class="sponsor-featured__badge-row">
         <span class="sponsor-tag">Sponsored</span>
@@ -312,7 +312,7 @@ function renderSponsors() {
   // Inline /play sponsor strip
   el.playPromoSlot.innerHTML = `
     <div class="inline-promo">
-      <div class="inline-promo__icon" aria-hidden="true">${escapeHtml(featured.iconLabel || "6S")}</div>
+      <img src="/logo.svg?v=e2" alt="" width="44" height="44" class="inline-promo__logo">
       <div class="inline-promo__body">
         <p class="inline-promo__title">${escapeHtml(featured.brandName || "6strangers Spotlight")} <span class="sponsor-tag">Sponsored</span></p>
         <p class="inline-promo__desc">Zero-tracker direct sponsorship right above the game picker.</p>

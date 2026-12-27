@@ -1,5 +1,5 @@
 /* ==========================================================================
-   3strangers Design System (Primitive -> Semantic -> Component Tokens)
+   6strangers Design System (Primitive -> Semantic -> Component Tokens)
    Tactile Warm Cream Neo-Brutalist Theme
    ========================================================================== */
 
@@ -517,6 +517,30 @@ code {
   background: rgba(255, 253, 247, 0.9);
   border: 1px solid var(--coral-300);
   color: #7a5544;
+}
+
+.sponsor-icon-img {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  display: block;
+}
+
+.inline-promo__logo {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: block;
+}
+
+.promo-banner__logo {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  display: block;
 }
 
 .sponsor-icon {
