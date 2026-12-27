@@ -1,12 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect x="2.5" y="2.5" width="59" height="59" rx="18" fill="#f6c445" stroke="#3b2b21" stroke-width="3.6"/>
-  <polygon points="32,14 47.6,23 47.6,41 32,50 16.4,41 16.4,23" fill="none" stroke="#3b2b21" stroke-width="3.2" stroke-linejoin="round"/>
-  <circle cx="32" cy="32" r="10" fill="#3b2b21"/>
-  <text x="32" y="37.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="900" fill="#fffdf7">6</text>
-  <circle cx="32" cy="14" r="5.8" fill="#fffdf7" stroke="#3b2b21" stroke-width="2.8"/>
-  <circle cx="47.6" cy="23" r="5.8" fill="#ffb8b0" stroke="#3b2b21" stroke-width="2.8"/>
-  <circle cx="47.6" cy="41" r="5.8" fill="#fff4c9" stroke="#3b2b21" stroke-width="2.8"/>
-  <circle cx="32" cy="50" r="5.8" fill="#8ad8c4" stroke="#3b2b21" stroke-width="2.8"/>
-  <circle cx="16.4" cy="41" r="5.8" fill="#b8d9ff" stroke="#3b2b21" stroke-width="2.8"/>
-  <circle cx="16.4" cy="23" r="5.8" fill="#f7c6ff" stroke="#3b2b21" stroke-width="2.8"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="18" fill="#f6c445" stroke="#3b2b21" stroke-width="4"/>
+  <path d="M18 14h19a5 5 0 0 1 5 5v0a5 5 0 0 1-5 5H13v-5a5 5 0 0 1 5-5Z" fill="#3b2b21"/>
+  <path d="M27 26.8h19a5.2 5.2 0 0 1 5.2 5.2v5.2H27a5.2 5.2 0 0 1-5.2-5.2v0a5.2 5.2 0 0 1 5.2-5.2Z" fill="#fffdf7" stroke="#3b2b21" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="31" cy="32" r="2.1" fill="#3b2b21"/>
+  <circle cx="36.5" cy="32" r="2.1" fill="#3b2b21"/>
+  <circle cx="42" cy="32" r="2.1" fill="#3b2b21"/>
+  <path d="M18 40h24a5 5 0 0 1 5 5v0a5 5 0 0 1-5 5H13v-5a5 5 0 0 1 5-5Z" fill="#3b2b21"/>
 </svg>
