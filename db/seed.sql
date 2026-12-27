@@ -1,5 +1,5 @@
 -- =============================================================================
--- 3strangers Seed Data
+-- 6strangers Seed Data
 -- =============================================================================
 
 -- Curated country pool (36 countries with crisp visual accent colors for badges)
@@ -43,7 +43,7 @@ INSERT OR IGNORE INTO country_pool (code, name, accent_hex, region) VALUES
 
 -- Typing Race prompts (cursed, witty, fast-to-read sentences)
 INSERT OR IGNORE INTO prompt_bank (game_type, category, text, difficulty) VALUES
-  ('race', 'chaotic',  'Three strangers enter a room and immediately argue about cereal soup.', 'normal'),
+  ('race', 'chaotic',  'Six strangers enter a room and immediately argue about cereal soup.', 'normal'),
   ('race', 'chaotic',  'My Wi-Fi drops only during the most important five seconds of my life.', 'normal'),
   ('race', 'late-night', 'Nothing builds friendship faster than surviving a 3am snack crisis.', 'normal'),
   ('race', 'relatable', 'I opened the fridge three times hoping the snacks had leveled up.', 'easy'),
@@ -87,19 +87,19 @@ INSERT OR IGNORE INTO prompt_bank (game_type, category, text, difficulty, emoji_
   ('charades', 'movie',    'inception',  'hard',   '😴💤🌀🏙️'),
   ('charades', 'movie',    'titanic',    'normal', '🚢🧊🌊💔');
 
--- Direct sponsor slots (clean, original 3strangers defaults — customize in DB or public/ads.json)
+-- Direct sponsor slots (clean, original 6strangers defaults — customize in DB or public/ads.json)
 INSERT OR IGNORE INTO sponsor_slots
   (slot_key, tier_name, size_class, price_usd_week, is_booked, brand_name, headline, description, cta_label, cta_url, social_label, social_url, icon_label, active)
 VALUES
   ('featured', 'Featured', 'featured', 250, 1,
-   '3Strangers Plus',
-   'Sponsor this spotlight slot on 3strangers.',
-   'Direct weekly placement with zero ad networks and zero trackers. Reach people right before they jump into a 3-person room or live mini-game.',
+   '6strangers Spotlight',
+   'Put your brand in front of live 6-person rooms.',
+   'Direct weekly placement with zero ad networks and zero trackers. Reach groups hanging out, chatting, and playing mini-games in real time.',
    'Book this slot →',
    '#sponsor',
    'See pricing',
    '#sponsors',
-   '3S',
+   '6S',
    1),
   ('middle', 'Saturn', 'full', 150, 0, NULL, 'Your ad here', 'Saturn · $150 / week', NULL, NULL, NULL, NULL, NULL, 1),
   ('small1', 'Mars',   'half', 100, 0, NULL, 'Your ad here', 'Mars · $100 / week',   NULL, NULL, NULL, NULL, NULL, 1),

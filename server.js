@@ -22,8 +22,8 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
 const PORT = Number(process.env.PORT || 3000);
-const MAX_ROOM_SIZE = 3;
-const PARTIAL_MATCH_DELAY_MS = 4500;
+const MAX_ROOM_SIZE = 6;
+const PARTIAL_MATCH_DELAY_MS = 3000;
 const MAX_MSG_LENGTH = 1000;
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -47,8 +47,8 @@ function readStaticConfig() {
     return JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, "config.json"), "utf8"));
   } catch {
     return {
-      appName: "3 strangers",
-      maxPlayers: 3,
+      appName: "6strangers",
+      maxPlayers: 6,
       verify: false,
       siteKey: null,
       wsUrl: null,
@@ -468,26 +468,21 @@ function enqueueHuman(client, { preferredGame = null, demo = false } = {}) {
   if (demo) {
     const room = createRoom("demo");
     addHumanToRoom(room, client);
-    const botA = addBotToRoom(room);
-    const botB = addBotToRoom(room);
+    const bots = [];
+    for (let i = 0; i < MAX_ROOM_SIZE - 1; i++) {
+      bots.push(addBotToRoom(room));
+    }
     room.status = "full";
     recordRoomStatus(room.id, "full");
     sendRoomRoster(room);
 
-    // Friendly organic greetings from the two demo strangers
-    const greetingsA = [
-      `hey! hello from ${botA.name}`,
-      `yo, ${botA.name} checking in`,
-      `what's up everyone? ${botA.name} here`,
-    ];
-    const greetingsB = [
-      `oh cool a full trio! hi from ${botB.name}`,
-      `hey from ${botB.name}, ready to chat or play?`,
-      `yo! 3 strangers unlocked, greetings from ${botB.name}`,
-    ];
-
-    botSay(room, botA, pickRandom(greetingsA), 700, 1500);
-    botSay(room, botB, pickRandom(greetingsB), 1900, 3100);
+    // Friendly organic greetings from a lively 6-person demo room
+    const [botA, botB, botC] = bots;
+    botSay(room, botA, pickRandom([`hey! hello from ${botA.name}`, `yo, ${botA.name} checking in`]), 600, 1400);
+    botSay(room, botB, pickRandom([`finally a lively 6-person room! hi from ${botB.name}`, `hey from ${botB.name}, ready to chat or play?`]), 1600, 2700);
+    if (botC) {
+      botSay(room, botC, pickRandom([`ayy ${botC.name} here — hit Games if you want Typing Race!`, `who else is procrastinating right now? (${botC.name})`]), 3000, 4200);
+    }
 
     if (preferredGame) {
       scheduleBotTask(room, 900, () => {
@@ -1224,7 +1219,7 @@ function handleDemoBotReply(room, userMessage) {
     reply = pickRandom([
       `wait that's actually hilarious`,
       `respectfully, I feel that energy`,
-      `true true — 3 strangers always gives better chats than 4`,
+      `true true — 6 strangers keeps the chat way more alive`,
       `no way 😂 say more`,
     ]);
   }
@@ -1482,6 +1477,6 @@ const heartbeatTimer = setInterval(() => {
 if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`3strangers running at http://0.0.0.0:${PORT}`);
+  console.log(`6strangers running at http://0.0.0.0:${PORT}`);
   console.log(`WebSocket endpoint ready at ws://0.0.0.0:${PORT}/ws`);
 });

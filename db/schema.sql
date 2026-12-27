@@ -1,5 +1,5 @@
 -- =============================================================================
--- 3strangers Relational SQL Schema
+-- 6strangers Relational SQL Schema
 -- Compatible with SQLite 3 (Node 24 `node:sqlite`) and easily adaptable to
 -- PostgreSQL / Cloudflare D1.
 --
@@ -12,10 +12,10 @@
 
 PRAGMA foreign_keys = ON;
 
--- 1. Active & historical room slots (capped at 3 participants)
+-- 1. Active & historical room slots (capped at 6 participants)
 CREATE TABLE IF NOT EXISTS rooms (
   id           TEXT PRIMARY KEY,
-  max_players  INTEGER NOT NULL DEFAULT 3 CHECK (max_players BETWEEN 2 AND 3),
+  max_players  INTEGER NOT NULL DEFAULT 6 CHECK (max_players BETWEEN 2 AND 6),
   mode         TEXT NOT NULL DEFAULT 'live' CHECK (mode IN ('live', 'demo')),
   status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'full', 'ended')),
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),

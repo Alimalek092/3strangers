@@ -1,7 +1,7 @@
 {
-  "name": "3strangers",
-  "version": "1.0.0",
-  "description": "Ephemeral 3-person anonymous group chat with live mini-games — zero signups, zero chat history.",
+  "name": "6strangers",
+  "version": "2.0.0",
+  "description": "Ephemeral 6-person anonymous group chat with live mini-games — zero signups, zero chat history.",
   "type": "module",
   "main": "server.js",
   "scripts": {

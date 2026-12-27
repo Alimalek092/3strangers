@@ -33,6 +33,18 @@ export function initDb({ forceReseed = false } = {}) {
     dbInstance.exec(seedSql);
   }
 
+  // Auto-refresh legacy 3-player constraint / sponsor branding on existing SQLite DBs
+  const roomTableSql = dbInstance
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'rooms'")
+    .get();
+  if (roomTableSql && roomTableSql.sql && roomTableSql.sql.includes("BETWEEN 2 AND 3")) {
+    dbInstance.exec("PRAGMA foreign_keys = OFF;");
+    dbInstance.exec("DROP TABLE IF EXISTS game_scores; DROP TABLE IF EXISTS game_sessions; DROP TABLE IF EXISTS message_audit_meta; DROP TABLE IF EXISTS room_members; DROP TABLE IF EXISTS rooms;");
+    dbInstance.exec(schemaSql);
+    dbInstance.exec("PRAGMA foreign_keys = ON;");
+  }
+  dbInstance.prepare("UPDATE sponsor_slots SET brand_name = '6strangers Spotlight', headline = 'Put your brand in front of live 6-person rooms.', description = 'Direct weekly placement with zero ad networks and zero trackers. Reach groups hanging out, chatting, and playing mini-games in real time.', icon_label = '6S' WHERE slot_key = 'featured' AND icon_label = '3S'").run();
+
   // Ensure today's daily metrics row exists
   dbInstance
     .prepare(
@@ -93,7 +105,7 @@ export function getSponsorSlots() {
 
 export function recordRoomCreated(roomId, mode = "live") {
   const db = getDb();
-  db.prepare("INSERT OR IGNORE INTO rooms (id, max_players, mode, status) VALUES (?, 3, ?, 'open')").run(
+  db.prepare("INSERT OR IGNORE INTO rooms (id, max_players, mode, status) VALUES (?, 6, ?, 'open')").run(
     roomId,
     mode
   );

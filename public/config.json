@@ -1,6 +1,6 @@
 {
-  "appName": "3 strangers",
-  "maxPlayers": 3,
+  "appName": "6strangers",
+  "maxPlayers": 6,
   "verify": false,
   "siteKey": null,
   "wsUrl": "https://threestrangers-server.onrender.com",

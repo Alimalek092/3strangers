@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#fdf6e6">
-  <title>3 strangers — anonymous group chat with strangers</title>
-  <meta name="description" content="One tap drops you into a private text room with 2 strangers. No names, no signups, and absolutely zero chat history.">
+  <meta name="theme-color" content="#f5f6fb" id="meta-theme-color">
+  <title>6strangers — live 6-person anonymous group chat</title>
+  <meta name="description" content="Jump into a lively room with 5 strangers. Bigger groups, real conversations, built-in mini-games, zero signups, and zero chat history.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
-  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -17,55 +18,87 @@
     <!-- SCREEN 1: LANDING (/)                                            -->
     <!-- ================================================================ -->
     <div id="screen-landing" class="screen">
-      <div class="donate-strip" role="region" aria-label="Support 3strangers">
+      <div class="donate-strip" role="region" aria-label="Support 6strangers">
         <div class="donate-strip__inner">
           <p class="donate-strip__text">
-            I'm a solo dev, not a millionaire. Your support pays the server bills and keeps 3Strangers from going offline.
+            Independent project keeping live 6-person rooms online with zero ads trackers or paywalls.
           </p>
-          <a href="/donate" class="pill pill--yellow pill--sm" data-nav="/donate">Donate here</a>
+          <a href="/donate" class="pill pill--accent pill--sm" data-nav="/donate">Support us</a>
         </div>
       </div>
 
       <header class="site-top">
-        <a href="/" class="brand" data-nav="/" aria-label="3 strangers home">
-          <img src="/logo.svg" alt="" width="26" height="26" class="brand__logo">
-          <span class="brand__name">3 strangers</span>
+        <a href="/" class="brand" data-nav="/" aria-label="6strangers home">
+          <img src="/logo.svg" alt="" width="30" height="30" class="brand__logo">
+          <span class="brand__name">6strangers</span>
         </a>
         <div class="site-top__meta">
           <span id="landing-online-pill" class="live-chip" aria-live="polite">
             <span class="live-chip__dot" aria-hidden="true"></span>
             <span id="landing-online-text">Live</span>
           </span>
+          <button type="button" class="icon-btn" data-toggle-theme aria-label="Toggle dark mode" title="Toggle light/dark theme">
+            <svg class="ico ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
         </div>
       </header>
 
       <main class="landing">
         <section class="hero" aria-labelledby="hero-title">
-          <img src="/logo.svg" alt="3 strangers logo" width="64" height="64" class="hero__logo">
-          <p class="hero__eyebrow">3 strangers</p>
-          <h1 id="hero-title" class="hero__title">Talk to someone new.</h1>
+          <img src="/logo.svg" alt="6strangers logo" width="68" height="68" class="hero__logo">
+          <div class="hero__badge-row">6strangers · bigger rooms, better vibes</div>
+          <h1 id="hero-title" class="hero__title">
+            More people.<br><span class="hero__title-accent">Better conversations.</span>
+          </h1>
           <p class="hero__copy">
-            One tap drops you into a private text room with 2 strangers. No names, no signups, and absolutely zero chat history.
+            One tap drops you into a live group hangout with 5 strangers. Livelier chats, zero awkward silence, built-in games, and zero chat history.
           </p>
+
+          <div class="seat-strip" aria-hidden="true">
+            <span class="seat-dot" style="background:#5b4bff">1</span>
+            <span class="seat-dot" style="background:#ff6b57">2</span>
+            <span class="seat-dot" style="background:#f59e0b">3</span>
+            <span class="seat-dot" style="background:#18b88a">4</span>
+            <span class="seat-dot" style="background:#0ea5e9">5</span>
+            <span class="seat-dot" style="background:#c084fc">6</span>
+            <span class="seat-strip__label">You + 5 strangers per room</span>
+          </div>
 
           <div class="hero__actions">
             <a href="/chat" class="btn btn--primary" data-nav="/chat" id="cta-start-chat">
-              Start Chatting
+              Join a Room
             </a>
             <a href="/play" class="btn btn--secondary" data-nav="/play" id="cta-start-play">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="6" width="20" height="12" rx="4"/>
                 <path d="M8 10v4M6 12h4M15.5 11h.01M18 13h.01"/>
               </svg>
-              Start Playing
+              Play a Game
             </a>
           </div>
 
           <p class="hero__subaction">
             <a href="/chat?demo=1" class="inline-link" data-nav="/chat?demo=1" id="cta-demo">
-              Solo right now? Try a 3-person demo room →
+              Testing solo? Launch a full 6-person demo room →
             </a>
           </p>
+
+          <div class="hero__features" aria-label="Highlights">
+            <div class="feature-card">
+              <h3 class="feature-card__title">Always Lively</h3>
+              <p class="feature-card__desc">6 people in one room means conversations flow naturally without dead air.</p>
+            </div>
+            <div class="feature-card">
+              <h3 class="feature-card__title">Zero History</h3>
+              <p class="feature-card__desc">No signups, no usernames, no cookies. Messages vanish when you leave.</p>
+            </div>
+            <div class="feature-card">
+              <h3 class="feature-card__title">Games Built In</h3>
+              <p class="feature-card__desc">Launch Typing Race, Emoji Charades, Tic-Tac-Toe, or RPS without leaving chat.</p>
+            </div>
+          </div>
 
           <div id="verify-slot" class="verify-slot" hidden>
             <div id="verify-widget"></div>
@@ -78,13 +111,13 @@
         <!-- Sponsored Slots Section -->
         <section id="sponsors" class="sponsors" aria-labelledby="sponsors-title">
           <p class="section-eyebrow">SPONSORED SLOTS</p>
-          <h2 id="sponsors-title" class="sponsors__title">Put your brand in front of strangers.</h2>
+          <h2 id="sponsors-title" class="sponsors__title">Feature your brand inside 6strangers.</h2>
           <p class="sponsors__copy">
-            Direct sponsorship, no ad networks and no trackers. Prices per week; confirmed directly before any payment.
+            Direct weekly sponsorships with no ad networks and no tracking scripts. Confirmed directly before payment.
           </p>
 
           <div id="sponsors-grid" class="sponsors__grid">
-            <!-- Hydrated from /api/ads (SQLite sponsor_slots) -->
+            <!-- Hydrated from /api/ads -->
           </div>
 
           <div class="sponsors__cta-wrap">
@@ -94,8 +127,8 @@
       </main>
 
       <footer class="landing__footer">
-        <p class="footer__note">3strangers · treat the strangers on the other side with kindness</p>
-        <a href="/play" class="footer__link" data-nav="/play">More to play: games →</a>
+        <p class="footer__note">6strangers · keep the room friendly and welcoming</p>
+        <a href="/play" class="footer__link" data-nav="/play">Explore mini-games →</a>
       </footer>
     </div>
 
@@ -104,56 +137,39 @@
     <!-- ================================================================ -->
     <div id="screen-play" class="screen" hidden>
       <header class="site-top">
-        <a href="/" class="brand" data-nav="/" aria-label="3 strangers home">
-          <img src="/logo.svg" alt="" width="26" height="26" class="brand__logo">
-          <span class="brand__name">3 strangers</span>
+        <a href="/" class="brand" data-nav="/" aria-label="6strangers home">
+          <img src="/logo.svg" alt="" width="30" height="30" class="brand__logo">
+          <span class="brand__name">6strangers</span>
         </a>
-        <a href="/" class="pill pill--white pill--sm" data-nav="/">
-          <span aria-hidden="true">←</span> Back
-        </a>
+        <div class="site-top__meta">
+          <button type="button" class="icon-btn" data-toggle-theme aria-label="Toggle dark mode" title="Toggle theme">
+            <svg class="ico ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+          <a href="/" class="pill pill--white pill--sm" data-nav="/">
+            <span aria-hidden="true">←</span> Back
+          </a>
+        </div>
       </header>
 
       <main class="play">
-        <h1 class="play__title">Pick a game.</h1>
+        <h1 class="play__title">Pick a room game.</h1>
         <p class="play__copy">
-          You still land in a chat room with 2 strangers — the game just opens on top of it. Chat stays available the whole time.
+          You still join a live 6-person chat room — the game simply floats right above the conversation.
         </p>
 
-        <div id="play-promo-slot" class="play__promo">
-          <!-- Compact sponsor strip hydrated from SQLite sponsor_slots -->
-        </div>
+        <div id="play-promo-slot" class="play__promo"></div>
 
         <div class="play__grid" role="list">
-          <button type="button" class="play-card" data-play-game="ttt" role="listitem">
-            <span class="play-card__icon" aria-hidden="true">#️⃣</span>
-            <div class="play-card__body">
-              <div class="play-card__head">
-                <span class="play-card__title">Tic-Tac-Toe</span>
-                <span class="badge">1v1</span>
-              </div>
-              <p class="play-card__desc">Claim a board and outplay a stranger while the third watches.</p>
-            </div>
-          </button>
-
-          <button type="button" class="play-card" data-play-game="rps" role="listitem">
-            <span class="play-card__icon" aria-hidden="true">✌️</span>
-            <div class="play-card__body">
-              <div class="play-card__head">
-                <span class="play-card__title">Rock Paper Scissors</span>
-                <span class="badge">1v1</span>
-              </div>
-              <p class="play-card__desc">Best of three. No excuses.</p>
-            </div>
-          </button>
-
           <button type="button" class="play-card" data-play-game="race" role="listitem">
             <span class="play-card__icon" aria-hidden="true">⌨️</span>
             <div class="play-card__body">
               <div class="play-card__head">
                 <span class="play-card__title">Typing Race</span>
-                <span class="badge">room · 3</span>
+                <span class="badge">room · up to 6</span>
               </div>
-              <p class="play-card__desc">All three race to type the same cursed sentence.</p>
+              <p class="play-card__desc">All six strangers race to type the exact cursed sentence first.</p>
             </div>
           </button>
 
@@ -162,43 +178,65 @@
             <div class="play-card__body">
               <div class="play-card__head">
                 <span class="play-card__title">Emoji Charades</span>
-                <span class="badge">room · 3</span>
+                <span class="badge">room · up to 6</span>
               </div>
-              <p class="play-card__desc">One draws in emojis, the other two guess.</p>
+              <p class="play-card__desc">One draws with emojis only while the other five guess live.</p>
+            </div>
+          </button>
+
+          <button type="button" class="play-card" data-play-game="ttt" role="listitem">
+            <span class="play-card__icon" aria-hidden="true">#️⃣</span>
+            <div class="play-card__body">
+              <div class="play-card__head">
+                <span class="play-card__title">Tic-Tac-Toe</span>
+                <span class="badge">1v1 · room watches</span>
+              </div>
+              <p class="play-card__desc">Quick duel while the rest of the room cheers and trash-talks.</p>
+            </div>
+          </button>
+
+          <button type="button" class="play-card" data-play-game="rps" role="listitem">
+            <span class="play-card__icon" aria-hidden="true">✌️</span>
+            <div class="play-card__body">
+              <div class="play-card__head">
+                <span class="play-card__title">Rock Paper Scissors</span>
+                <span class="badge">1v1 · best of 3</span>
+              </div>
+              <p class="play-card__desc">Lock in your throw secretly, reveal together, claim bragging rights.</p>
             </div>
           </button>
 
           <button type="button" class="play-card play-card--soon" disabled role="listitem">
-            <span class="play-card__icon" aria-hidden="true">🔺</span>
+            <span class="play-card__icon" aria-hidden="true">💣</span>
             <div class="play-card__body">
               <div class="play-card__head">
-                <span class="play-card__title">Tri-Tac-Toe</span>
-                <span class="badge badge--muted">3 players · soon</span>
+                <span class="play-card__title">Word Bomb</span>
+                <span class="badge badge--muted">6 players · soon</span>
               </div>
-              <p class="play-card__desc">One board, three symbols, pure chaos.</p>
+              <p class="play-card__desc">Pass the fuse before the timer explodes on your turn.</p>
             </div>
           </button>
 
           <button type="button" class="play-card play-card--soon" disabled role="listitem">
-            <span class="play-card__icon" aria-hidden="true">🏆</span>
+            <span class="play-card__icon" aria-hidden="true">🕵️</span>
             <div class="play-card__body">
               <div class="play-card__head">
-                <span class="play-card__title">3-Way RPS</span>
-                <span class="badge badge--muted">3 players · soon</span>
+                <span class="play-card__title">Mini Mafia</span>
+                <span class="badge badge--muted">6 players · soon</span>
               </div>
-              <p class="play-card__desc">All three throw at once. Last one standing.</p>
+              <p class="play-card__desc">Spot the bluff before the room votes out the wrong stranger.</p>
             </div>
           </button>
         </div>
 
         <p class="play__footer-link">
-          <a href="/chat" class="inline-link" data-nav="/chat">Just chat instead →</a>
+          <a href="/chat" class="inline-link" data-nav="/chat">Just join a chat room →</a>
         </p>
       </main>
 
       <footer class="landing__footer">
-        <p class="footer__note">3strangers · treat the strangers on the other side with kindness</p>
-        <a href="/chat" class="footer__link" data-nav="/chat">Start chatting →</a>
+        <p class="footer__note">6strangers · keep the room friendly and welcoming</p>
+        <a href="/chat" class="footer__link" data-nav="/chat">Join a room →</a>
       </footer>
     </div>
 
@@ -207,32 +245,39 @@
     <!-- ================================================================ -->
     <div id="screen-donate" class="screen" hidden>
       <header class="site-top">
-        <a href="/" class="brand" data-nav="/" aria-label="3 strangers home">
-          <img src="/logo.svg" alt="" width="26" height="26" class="brand__logo">
-          <span class="brand__name">3 strangers</span>
+        <a href="/" class="brand" data-nav="/" aria-label="6strangers home">
+          <img src="/logo.svg" alt="" width="30" height="30" class="brand__logo">
+          <span class="brand__name">6strangers</span>
         </a>
-        <a href="/" class="pill pill--white pill--sm" data-nav="/">
-          <span aria-hidden="true">←</span> Back
-        </a>
+        <div class="site-top__meta">
+          <button type="button" class="icon-btn" data-toggle-theme aria-label="Toggle dark mode" title="Toggle theme">
+            <svg class="ico ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+          <a href="/" class="pill pill--white pill--sm" data-nav="/">
+            <span aria-hidden="true">←</span> Back
+          </a>
+        </div>
       </header>
 
       <main class="donate">
         <article class="donate__card">
           <div class="donate__icon" aria-hidden="true">☕</div>
-          <h1 class="donate__title">Please? 🥺</h1>
+          <h1 class="donate__title">Keep the lounge awake</h1>
           <p class="donate__copy">
-            3strangers runs on caffeine, free tier prayers, and stubbornness. If a 3am chat made you laugh, buy the human behind it a coffee. No paywall, no VIP hi button. Just good vibes.
+            6strangers stays free, fast, and ad-tracker-free. If a late-night 6-person hangout made you laugh, consider tossing a coffee our way.
           </p>
 
           <ul class="donate__list">
-            <li><span aria-hidden="true">☕</span> Keeps the servers awake</li>
-            <li><span aria-hidden="true">🙏</span> Stops us from begging in the chat itself</li>
+            <li><span aria-hidden="true">⚡</span> Pays for 24/7 WebSocket servers</li>
+            <li><span aria-hidden="true">🎮</span> Funds new 6-player party games</li>
           </ul>
 
           <button type="button" id="donate-cta" class="btn btn--primary btn--full">
             Buy me a coffee
           </button>
-          <p id="donate-note" class="donate__note">Set <code>donateUrl</code> in <code>public/config.json</code> to link your tip jar.</p>
+          <p id="donate-note" class="donate__note">Set <code>donateUrl</code> in <code>public/config.json</code> to connect your tip jar.</p>
 
           <p class="donate__back">
             <a href="/chat" class="inline-link" data-nav="/chat">Back to chatting →</a>
@@ -241,8 +286,8 @@
       </main>
 
       <footer class="landing__footer">
-        <p class="footer__note">3strangers · treat the strangers on the other side with kindness</p>
-        <a href="/play" class="footer__link" data-nav="/play">More to play: games →</a>
+        <p class="footer__note">6strangers · keep the room friendly and welcoming</p>
+        <a href="/play" class="footer__link" data-nav="/play">Explore mini-games →</a>
       </footer>
     </div>
 
@@ -250,13 +295,12 @@
     <!-- SCREEN 4: LIVE CHAT & GAMES (/chat)                              -->
     <!-- ================================================================ -->
     <div id="screen-chat" class="screen screen--chat" hidden>
-      <!-- Top Promo Strip -->
       <div class="promo-banner" id="chat-promo-banner">
         <div class="promo-banner__inner">
-          <div class="promo-banner__mark" aria-hidden="true">3S</div>
+          <div class="promo-banner__mark" aria-hidden="true">6S</div>
           <p class="promo-banner__text">
-            <strong>3Strangers</strong>
-            <span class="promo-banner__text-long"> — Put your own link, brand, or community right in this top bar.</span>
+            <strong>6strangers</strong>
+            <span class="promo-banner__text-long"> — Your brand, product, or community can sponsor this top bar directly.</span>
           </p>
           <button type="button" class="promo-banner__go" id="chat-promo-cta" aria-label="Sponsor this banner">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -266,27 +310,32 @@
         </div>
       </div>
 
-      <!-- Sticky Topbar -->
       <header class="topbar">
         <div class="topbar__inner">
-          <a href="/" class="brand brand--chat" data-nav="/" aria-label="3 strangers home">
+          <a href="/" class="brand brand--chat" data-nav="/" aria-label="6strangers home">
             <img src="/logo.svg" alt="" width="30" height="30" class="brand__logo">
-            <span class="brand__name">3 strangers</span>
+            <span class="brand__name">6strangers</span>
           </a>
 
           <div class="topbar__right">
             <span id="online-count" class="online-count" aria-live="polite">0 online</span>
 
+            <button type="button" class="icon-btn" data-toggle-theme aria-label="Toggle dark mode" title="Toggle theme">
+              <svg class="ico ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+              </svg>
+            </button>
+
             <button type="button" id="game-button" class="pill pill--white pill--sm game-toggle" aria-expanded="false" aria-controls="game-menu">
-              <svg class="ico ico--sm" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="ico ico--sm" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="6" width="20" height="12" rx="4"/>
                 <path d="M8 10v4M6 12h4M15.5 11h.01M18 13h.01"/>
               </svg>
               <span class="game-toggle__label">Games</span>
             </button>
 
-            <a href="/donate" class="pill pill--yellow pill--sm" data-nav="/donate">
-              <svg class="ico ico--sm" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <a href="/donate" class="pill pill--accent pill--sm" data-nav="/donate">
+              <svg class="ico ico--sm" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
                 <path d="M6 2v3M10 2v3M14 2v3"/>
               </svg>
@@ -295,26 +344,23 @@
           </div>
         </div>
 
-        <!-- Expandable Games Menu -->
         <div id="game-menu" class="game-menu" hidden>
           <div class="game-menu__inner">
-            <button type="button" class="pill pill--yellow pill--sm" data-room-game="ttt">Tic-Tac-Toe</button>
-            <button type="button" class="pill pill--yellow pill--sm" data-room-game="rps">Rock Paper Scissors</button>
-            <button type="button" class="pill pill--yellow pill--sm" data-room-game="race">Typing Race</button>
-            <button type="button" class="pill pill--yellow pill--sm" data-room-game="charades">Emoji Charades</button>
+            <button type="button" class="pill pill--accent pill--sm" data-room-game="race">Typing Race</button>
+            <button type="button" class="pill pill--accent pill--sm" data-room-game="charades">Emoji Charades</button>
+            <button type="button" class="pill pill--accent pill--sm" data-room-game="ttt">Tic-Tac-Toe</button>
+            <button type="button" class="pill pill--accent pill--sm" data-room-game="rps">Rock Paper Scissors</button>
             <button type="button" class="pill pill--white pill--sm" id="report-open-btn" title="Report a stranger">Report</button>
           </div>
         </div>
       </header>
 
-      <!-- Peer Status Bar -->
       <div class="bar">
         <div id="peer-banner" class="bar__inner" aria-live="polite">
           Waiting for room…
         </div>
       </div>
 
-      <!-- Main Chat Area -->
       <main class="chat">
         <section id="game-bar" class="game-bar" aria-label="Active mini-game" hidden></section>
 
@@ -324,7 +370,7 @@
           <p id="chat-hint-text" class="chat-hint__text">Connecting…</p>
           <div class="chat-hint__actions">
             <button type="button" id="demo-fallback-btn" class="btn btn--primary btn--sm" hidden>
-              Try with 2 demo strangers
+              Try with 5 demo strangers
             </button>
             <button type="button" id="retry-button" class="btn btn--secondary btn--sm" hidden>
               Retry
@@ -332,15 +378,11 @@
           </div>
         </div>
 
-        <div id="match-promo" class="match-promo" hidden>
-          <!-- Inline sponsor card shown while waiting or after room ends -->
-        </div>
+        <div id="match-promo" class="match-promo" hidden></div>
       </main>
 
-      <!-- Typing Indicator -->
       <div id="typing" class="typing" aria-live="polite"></div>
 
-      <!-- Bottom Composer -->
       <form id="composer" class="composer" autocomplete="off">
         <div class="composer__inner">
           <button type="button" id="next-button" class="btn btn--secondary next-btn" disabled>
@@ -353,7 +395,7 @@
             id="message-input"
             class="composer__input"
             type="text"
-            placeholder="Say something…"
+            placeholder="Say something to the room…"
             maxlength="1000"
             enterkeyhint="send"
           >
@@ -364,9 +406,7 @@
     </div>
   </div>
 
-  <!-- ================================================================== -->
-  <!-- MODAL: SPONSOR INQUIRY                                             -->
-  <!-- ================================================================== -->
+  <!-- MODAL: SPONSOR INQUIRY -->
   <div id="sponsor-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sponsor-modal-title" hidden>
     <div class="modal__backdrop" data-close-modal="sponsor-modal"></div>
     <div class="modal__card">
@@ -374,7 +414,7 @@
         <h2 id="sponsor-modal-title" class="modal__title">Book a sponsor slot</h2>
         <button type="button" class="modal__close" data-close-modal="sponsor-modal" aria-label="Close modal">×</button>
       </div>
-      <p class="modal__copy">Pick a weekly slot on 3strangers. Zero ad networks, zero tracking pixels.</p>
+      <p class="modal__copy">Direct weekly placement on 6strangers. Zero ad networks, zero tracking pixels.</p>
       <form id="sponsor-form" class="modal__form">
         <label class="field">
           <span>Brand name</span>
@@ -402,9 +442,7 @@
     </div>
   </div>
 
-  <!-- ================================================================== -->
-  <!-- MODAL: REPORT STRANGER                                             -->
-  <!-- ================================================================== -->
+  <!-- MODAL: REPORT STRANGER -->
   <div id="report-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title" hidden>
     <div class="modal__backdrop" data-close-modal="report-modal"></div>
     <div class="modal__card">
@@ -433,7 +471,6 @@
     </div>
   </div>
 
-  <!-- Toast Banner -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script type="module" src="/app.js"></script>

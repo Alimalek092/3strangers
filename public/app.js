@@ -15,8 +15,8 @@ const RPS_EMOJIS = {
 
 const state = {
   config: {
-    appName: "3 strangers",
-    maxPlayers: 3,
+    appName: "6strangers",
+    maxPlayers: 6,
     donateUrl: "",
     contactEmail: "",
     simulateOnlineCount: false,
@@ -199,13 +199,13 @@ function startSimulatedTicker() {
 function renderSponsors() {
   const featured =
     state.sponsors.find((s) => s.slotKey === "featured") || {
-      brandName: "3Strangers Plus",
-      headline: "Sponsor this spotlight slot on 3strangers.",
+      brandName: "6strangers Spotlight",
+      headline: "Put your brand in front of live 6-person rooms.",
       description:
-        "Direct weekly placement with zero ad networks and zero trackers. Reach people right before they jump into a 3-person room or live mini-game.",
+        "Direct weekly placement with zero ad networks and zero trackers. Reach groups hanging out, chatting, and playing mini-games in real time.",
       ctaLabel: "Book a slot →",
       socialLabel: "View pricing",
-      iconLabel: "3S",
+      iconLabel: "6S",
     };
 
   const openSlots = state.sponsors.filter((s) => s.slotKey !== "featured");
@@ -223,12 +223,12 @@ function renderSponsors() {
   featCard.className = "sponsor-featured";
   featCard.innerHTML = `
     <span class="sponsor-ad-pill">Ad</span>
-    <div class="sponsor-icon" aria-hidden="true">${escapeHtml(featured.iconLabel || "3S")}</div>
+    <div class="sponsor-icon" aria-hidden="true">${escapeHtml(featured.iconLabel || "6S")}</div>
     <div>
       <div class="sponsor-featured__badge-row">
         <span class="sponsor-tag">Sponsored</span>
       </div>
-      <h3 class="sponsor-featured__title">${escapeHtml(featured.brandName || "3Strangers Plus")}</h3>
+      <h3 class="sponsor-featured__title">${escapeHtml(featured.brandName || "6strangers Spotlight")}</h3>
       <p class="sponsor-featured__desc">${escapeHtml(featured.description || "")}</p>
       <div class="sponsor-featured__actions">
         <button type="button" class="btn btn--primary btn--sm" data-open-sponsor="Featured">${escapeHtml(featured.ctaLabel || "Book a slot →")}</button>
@@ -254,9 +254,9 @@ function renderSponsors() {
   // Inline /play sponsor strip
   el.playPromoSlot.innerHTML = `
     <div class="inline-promo">
-      <div class="inline-promo__icon" aria-hidden="true">${escapeHtml(featured.iconLabel || "3S")}</div>
+      <div class="inline-promo__icon" aria-hidden="true">${escapeHtml(featured.iconLabel || "6S")}</div>
       <div class="inline-promo__body">
-        <p class="inline-promo__title">${escapeHtml(featured.brandName || "3Strangers Plus")} <span class="sponsor-tag">Sponsored</span></p>
+        <p class="inline-promo__title">${escapeHtml(featured.brandName || "6strangers Spotlight")} <span class="sponsor-tag">Sponsored</span></p>
         <p class="inline-promo__desc">Zero-tracker direct sponsorship right above the game picker.</p>
       </div>
       <button type="button" class="pill pill--yellow pill--sm" data-open-sponsor="Featured">Book</button>
@@ -265,7 +265,7 @@ function renderSponsors() {
 
   // Match-waiting promo card
   el.matchPromo.innerHTML = `
-    <p class="match-promo__title">${escapeHtml(featured.brandName || "3Strangers Plus")} · <span class="sponsor-tag">Sponsored</span></p>
+    <p class="match-promo__title">${escapeHtml(featured.brandName || "6strangers Spotlight")} · <span class="sponsor-tag">Sponsored</span></p>
     <p class="match-promo__desc">Direct weekly placement shown only while matching between rooms.</p>
     <button type="button" class="pill pill--yellow pill--sm" data-open-sponsor="Featured">Book this slot</button>
   `;
@@ -276,10 +276,10 @@ function renderSponsors() {
 // =============================================================================
 
 const TITLES = {
-  "/": "3 strangers — anonymous group chat with strangers",
-  "/play": "Games — 3 strangers",
-  "/donate": "Donate — 3 strangers",
-  "/chat": "Chat — 3 strangers",
+  "/": "6strangers — live 6-person anonymous group chat",
+  "/play": "Games — 6strangers",
+  "/donate": "Support — 6strangers",
+  "/chat": "Chat — 6strangers",
 };
 
 function normalizeRoute(pathname) {
@@ -397,11 +397,15 @@ const localDemo = {
     const you = { id: "local_you", ...pool[0], handle: pool[0].name, isBot: false };
     const b1 = { id: "local_b1", ...pool[1], handle: pool[1].name, isBot: true };
     const b2 = { id: "local_b2", ...pool[2], handle: pool[2].name, isBot: true };
-    this.room = { id: "demo_local", members: [you, b1, b2], game: null };
+    const b3 = { id: "local_b3", ...pool[3], handle: pool[3].name, isBot: true };
+    const b4 = { id: "local_b4", ...pool[4], handle: pool[4].name, isBot: true };
+    const b5 = { id: "local_b5", ...pool[5], handle: pool[5].name, isBot: true };
+    this.room = { id: "demo_local", members: [you, b1, b2, b3, b4, b5], game: null };
 
     handleServerMessage({ t: "room", id: this.room.id, demo: true, you: you.id, members: this.room.members });
     this.botSay(b1, `hey! hello from ${b1.name}`, 650, 1450);
-    this.botSay(b2, `yo! full 3-person demo room ready (${b2.name} here)`, 1750, 2900);
+    this.botSay(b2, `yo! full 6-person room ready (${b2.name} here)`, 1750, 2900);
+    this.botSay(b3, `hit Games up top if anyone wants Typing Race!`, 3100, 4300);
     if (preferredGame) {
       this.later(900, () => this.startGame(preferredGame));
     }
@@ -445,12 +449,12 @@ const localDemo = {
       this.room.game = {
         type: "race", status: "active", round: 1, totalRounds: 3,
         phrases: [
-          "Three strangers enter a room and argue about cereal soup.",
+          "Six strangers enter a room and argue about cereal soup.",
           "I opened the fridge three times hoping snacks leveled up.",
           "Seven raccoons just approved my pull request.",
         ],
-        phrase: "Three strangers enter a room and argue about cereal soup.",
-        scores: [you, b1, b2].map((m) => ({ ...m, score: 0 })),
+        phrase: "Six strangers enter a room and argue about cereal soup.",
+        scores: this.room.members.map((m) => ({ ...m, score: 0 })),
         winner: null, note: "Type the exact sentence in the chat box. Fastest wins!",
       };
       this.emitGame();
@@ -464,7 +468,7 @@ const localDemo = {
         type: "charades", status: "active", round: 1, totalRounds: 2,
         drawer: b1, isDrawer: false, category: "food", word: "pizza",
         mask: "_ _ _ _ _", revealed: false,
-        scores: [you, b1, b2].map((m) => ({ ...m, score: 0 })),
+        scores: this.room.members.map((m) => ({ ...m, score: 0 })),
         winner: null, note: `${b1.handle} is drawing with emojis!`,
       };
       this.emitGame();
@@ -496,10 +500,10 @@ const localDemo = {
           return;
         }
       }
-      const bot = Math.random() < 0.5 ? b1 : b2;
+      const bot = this.pick(this.room.members.slice(1));
       this.botSay(bot, this.pick([
-        "haha true, 3-person rooms feel way cozier",
-        "try clicking Games up top — I'm down for Tic-Tac-Toe or Charades!",
+        "haha true, 6-person rooms feel way more alive!",
+        "try clicking Games up top — I'm down for Typing Race or Charades!",
         "respectfully, I agree 100%",
         "no way 😂 tell us more",
       ]), 700, 1800);
@@ -707,7 +711,7 @@ function handleServerMessage(msg) {
       renderGameBar();
       renderTyping();
       renderPeerBanner();
-      renderHint("Looking for 2 strangers…", { showDemo: true, showRetry: false });
+      renderHint("Looking for 5 strangers…", { showDemo: true, showRetry: false });
       el.matchPromo.hidden = false;
       updateComposerButtons();
       break;
@@ -812,11 +816,11 @@ function renderPeerBanner() {
   banner.innerHTML = "";
 
   if (state.status === "connecting") {
-    banner.textContent = "Connecting to 3strangers…";
+    banner.textContent = "Connecting to 6strangers…";
     return;
   }
   if (state.status === "waiting") {
-    banner.innerHTML = `<strong>Queue open</strong> · matching up to 3 people`;
+    banner.innerHTML = `<strong>Queue open</strong> · matching up to 6 people`;
     return;
   }
   if (state.status === "error") {
@@ -1441,6 +1445,33 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("popstate", () => applyRoute(new URL(window.location.href)));
 window.addEventListener("pagehide", () => disconnectChat());
 window.addEventListener("beforeunload", () => disconnectChat());
+
+// Theme Toggle (Light / Dark Night Lounge)
+function applyTheme(theme) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  const meta = document.getElementById("meta-theme-color");
+  if (meta) meta.setAttribute("content", next === "dark" ? "#0d1018" : "#f5f6fb");
+  try {
+    localStorage.setItem("6s-theme", next);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+try {
+  const saved = localStorage.getItem("6s-theme");
+  if (saved === "dark" || saved === "light") applyTheme(saved);
+} catch {
+  // Keep default light theme
+}
+
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-toggle-theme]")) {
+    const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    applyTheme(cur === "dark" ? "light" : "dark");
+  }
+});
 
 // Boot
 loadBootstrapData().then(() => applyRoute(new URL(window.location.href)));
