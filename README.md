@@ -19,6 +19,7 @@ Open `http://localhost:3000`:
 
 ## Architecture
 
-- **Frontend (Vercel static via `vercel.json` + `.vercelignore`):** `public/` SPA with Electric Indigo/Coral/Mint Light & Dark themes (`Space Grotesk` + `Inter`), crisp hexagon-6 brand mark, and automatic SPA rewrites for `/chat`, `/play`, `/donate`.
+- **Frontend (Vercel static via `vercel.json` + `.vercelignore`):** `public/` SPA with warm-cream neo-brutalist UI, E2 logo, WhatsApp-style swipe replies, and automatic SPA rewrites for `/chat`, `/play`, `/donate`.
+- **Sponsor Switch:** Controlled by `"sponsor": false` in `public/config.json`. Set it to `true` whenever you have a sponsor to instantly show all promo banners and sponsor slots across `/`, `/play`, and `/chat`.
 - **Backend (Render Node 24 via `render.yaml`):** `server.js` runs RFC 6455 WebSocket matchmaking (`MAX_ROOM_SIZE = 6`), 25s ping/pong heartbeat cleanup, live backfill into open rooms, 4 real-time mini-games, and SQLite (`db/schema.sql`, `db/seed.sql`) for non-PII metadata/prompts/reports.
 - **Privacy:** Chat messages live strictly in RAM while relaying and are **never** written to SQLite.

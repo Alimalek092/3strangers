@@ -85,8 +85,8 @@
           </div>
         </section>
 
-        <!-- Sponsored Slots Section -->
-        <section id="sponsors" class="sponsors" aria-labelledby="sponsors-title">
+        <!-- Sponsored Slots Section (controlled by `sponsor` switch in public/config.json) -->
+        <section id="sponsors" class="sponsors" aria-labelledby="sponsors-title" hidden>
           <p class="section-eyebrow">SPONSORED SLOTS</p>
           <h2 id="sponsors-title" class="sponsors__title">Put your brand in front of strangers.</h2>
           <p class="sponsors__copy">
@@ -129,7 +129,7 @@
           You still land in a chat room with 5 strangers — the game just opens on top of it. Chat stays available the whole time.
         </p>
 
-        <div id="play-promo-slot" class="play__promo">
+        <div id="play-promo-slot" class="play__promo" hidden>
           <!-- Compact sponsor strip hydrated from SQLite sponsor_slots -->
         </div>
 
@@ -260,8 +260,8 @@
     <!-- SCREEN 4: LIVE CHAT & GAMES (/chat)                              -->
     <!-- ================================================================ -->
     <div id="screen-chat" class="screen screen--chat" hidden>
-      <!-- Top Promo Strip -->
-      <div class="promo-banner" id="chat-promo-banner">
+      <!-- Top Promo Strip (controlled by `sponsor` switch in public/config.json) -->
+      <div class="promo-banner" id="chat-promo-banner" hidden>
         <div class="promo-banner__inner">
           <img src="/logo.svg?v=e2" alt="" width="26" height="26" class="promo-banner__logo">
           <p class="promo-banner__text">
@@ -453,6 +453,6 @@
   <!-- Toast Banner -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/app.js?v=reply"></script>
+  <script type="module" src="/app.js?v=nosponsor"></script>
 </body>
 </html>

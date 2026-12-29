@@ -17,6 +17,7 @@ const state = {
   config: {
     appName: "6strangers",
     maxPlayers: 6,
+    sponsor: false,
     donateUrl: "",
     contactEmail: "",
     simulateOnlineCount: false,
@@ -58,8 +59,10 @@ const screens = {
 
 const el = {
   landingOnlineText: document.getElementById("landing-online-text"),
+  sponsorsSection: document.getElementById("sponsors"),
   sponsorsGrid: document.getElementById("sponsors-grid"),
   playPromoSlot: document.getElementById("play-promo-slot"),
+  chatPromoBanner: document.getElementById("chat-promo-banner"),
   matchPromo: document.getElementById("match-promo"),
   donateCta: document.getElementById("donate-cta"),
   donateNote: document.getElementById("donate-note"),
@@ -222,9 +225,9 @@ async function loadBootstrapData() {
   if (staticCfg) state.config = { ...state.config, ...staticCfg };
 
   const apiBase = getApiBase();
-  const adsData = await fetchJsonSafe(`${apiBase}/api/ads`);
-  if (adsData && Array.isArray(adsData.slots)) {
-    state.sponsors = adsData.slots;
+  if (isSponsorEnabled()) {
+    const adsData = await fetchJsonSafe(`${apiBase}/api/ads`);
+    state.sponsors = adsData && Array.isArray(adsData.slots) ? adsData.slots : [];
   } else {
     state.sponsors = [];
   }
@@ -259,7 +262,26 @@ function startSimulatedTicker() {
   tick();
 }
 
+function isSponsorEnabled() {
+  return Boolean(state.config.sponsor);
+}
+
+function applySponsorVisibility() {
+  const enabled = isSponsorEnabled();
+  if (el.sponsorsSection) el.sponsorsSection.hidden = !enabled;
+  if (el.playPromoSlot) el.playPromoSlot.hidden = !enabled;
+  if (el.chatPromoBanner) el.chatPromoBanner.hidden = !enabled;
+  if (!enabled && el.matchPromo) el.matchPromo.hidden = true;
+}
+
 function renderSponsors() {
+  applySponsorVisibility();
+  if (!isSponsorEnabled()) {
+    el.sponsorsGrid.innerHTML = "";
+    el.playPromoSlot.innerHTML = "";
+    el.matchPromo.innerHTML = "";
+    return;
+  }
   const featured =
     state.sponsors.find((s) => s.slotKey === "featured") || {
       brandName: "6strangers Spotlight",
@@ -784,7 +806,7 @@ function handleServerMessage(msg) {
       renderTyping();
       renderPeerBanner();
       renderHint("Looking for 5 strangers…", { showDemo: true, showRetry: false });
-      el.matchPromo.hidden = false;
+      el.matchPromo.hidden = !isSponsorEnabled();
       updateComposerButtons();
       break;
 
@@ -846,7 +868,7 @@ function handleServerMessage(msg) {
       renderPeerBanner();
       if (state.members.filter((m) => m.id !== state.youId).length === 0) {
         state.status = "ended";
-        el.matchPromo.hidden = false;
+        el.matchPromo.hidden = !isSponsorEnabled();
       }
       updateComposerButtons();
       break;
@@ -883,7 +905,7 @@ function renderHint(text, { showDemo = false, showRetry = false } = {}) {
   el.demoFallbackBtn.hidden = !showDemo;
   el.retryButton.hidden = !showRetry;
   el.chatHint.hidden = false;
-  el.matchPromo.hidden = state.status !== "waiting" && state.status !== "ended";
+  el.matchPromo.hidden = !isSponsorEnabled() || (state.status !== "waiting" && state.status !== "ended");
 }
 
 function renderPeerBanner() {
