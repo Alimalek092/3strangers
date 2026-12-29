@@ -552,6 +552,7 @@ function botSay(room, bot, text, typingDelay = 500, sendDelay = 1600) {
     broadcastToRoom(room, { t: "stop", from: bot.id });
     broadcastToRoom(room, {
       t: "msg",
+      id: randomId("m"),
       m: text,
       from: bot.id,
       code: bot.code,
@@ -1492,17 +1493,37 @@ server.on("upgrade", (req, socket) => {
       const text = String(msg.m || "").trim().slice(0, MAX_MSG_LENGTH);
       if (!text) return;
 
+      const mid =
+        typeof msg.id === "string" && /^[a-zA-Z0-9_-]{3,40}$/.test(msg.id)
+          ? msg.id
+          : randomId("m");
+
+      let replyTo = null;
+      if (msg.replyTo && typeof msg.replyTo === "object") {
+        const rText = String(msg.replyTo.text || "").trim().slice(0, 140);
+        const rHandle = String(msg.replyTo.handle || "Stranger").trim().slice(0, 40);
+        const rId =
+          typeof msg.replyTo.id === "string" && /^[a-zA-Z0-9_-]{3,40}$/.test(msg.replyTo.id)
+            ? msg.replyTo.id
+            : null;
+        if (rText && rId) {
+          replyTo = { id: rId, handle: rHandle, text: rText };
+        }
+      }
+
       incrementMetric("messages_sent", 1);
       broadcastToRoom(
         room,
         {
           t: "msg",
+          id: mid,
           m: text,
           from: client.id,
           code: client.member.code,
           name: client.member.name,
           accentHex: client.member.accentHex,
           handle: client.member.handle,
+          ...(replyTo ? { replyTo } : {}),
         },
         client.id
       );

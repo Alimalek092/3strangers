@@ -42,6 +42,7 @@ const state = {
   typingPeers: new Map(), // id -> handle
   typingSentAt: 0,
   typingStopTimer: null,
+  replyTo: null, // { id, handle, text }
   simTicker: null,
   liveOnlineCount: 0,
   toastTimer: null,
@@ -76,6 +77,10 @@ const el = {
   composer: document.getElementById("composer"),
   nextButton: document.getElementById("next-button"),
   nextLabel: document.getElementById("next-label"),
+  replyPreview: document.getElementById("reply-preview"),
+  replyPreviewAuthor: document.getElementById("reply-preview-author"),
+  replyPreviewText: document.getElementById("reply-preview-text"),
+  replyCancelBtn: document.getElementById("reply-cancel-btn"),
   messageInput: document.getElementById("message-input"),
   sendButton: document.getElementById("send-button"),
   toast: document.getElementById("toast"),
@@ -476,7 +481,7 @@ const localDemo = {
     this.later(t1, () => handleServerMessage({ t: "typing", from: bot.id, handle: bot.handle }));
     this.later(t2, () => {
       handleServerMessage({ t: "stop", from: bot.id });
-      handleServerMessage({ t: "msg", m: text, from: bot.id, code: bot.code, name: bot.name, accentHex: bot.accentHex, handle: bot.handle });
+      handleServerMessage({ t: "msg", id: `m_${Math.random().toString(36).slice(2, 10)}`, m: text, from: bot.id, code: bot.code, name: bot.name, accentHex: bot.accentHex, handle: bot.handle });
       if (this.room && this.room.game && this.room.game.type === "race" && this.room.game.status === "active") {
         this.checkRace(bot, text);
       }
@@ -687,6 +692,7 @@ function disconnectChat() {
   state.members = [];
   state.game = null;
   state.typingPeers.clear();
+  clearReplyTarget();
   renderTyping();
   renderGameBar();
 }
@@ -773,6 +779,7 @@ function handleServerMessage(msg) {
       state.members = [];
       state.game = null;
       state.typingPeers.clear();
+      clearReplyTarget();
       renderGameBar();
       renderTyping();
       renderPeerBanner();
@@ -791,6 +798,7 @@ function handleServerMessage(msg) {
       if (!wasMatched) {
         clearMessages();
         state.typingPeers.clear();
+        clearReplyTarget();
       }
       el.chatHint.hidden = true;
       el.matchPromo.hidden = true;
@@ -804,11 +812,13 @@ function handleServerMessage(msg) {
       state.typingPeers.delete(msg.from);
       renderTyping();
       appendMessage({
+        id: msg.id || null,
         kind: msg.from === state.youId ? "me" : "them",
         text: msg.m,
         handle: msg.handle,
         code: msg.code,
         accentHex: msg.accentHex,
+        replyTo: msg.replyTo || null,
       });
       break;
 
@@ -936,13 +946,120 @@ function clearMessages() {
   el.messages.innerHTML = "";
 }
 
-function appendMessage({ kind, text, handle, code, accentHex }) {
+function makeClientMsgId() {
+  return `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function setReplyTarget(target) {
+  if (!target || !target.id || !target.text) return;
+  state.replyTo = {
+    id: target.id,
+    handle: target.handle || "Stranger",
+    text: String(target.text).trim().slice(0, 140),
+  };
+  el.replyPreviewAuthor.textContent = `Replying to ${state.replyTo.handle}`;
+  el.replyPreviewText.textContent = state.replyTo.text;
+  el.replyPreview.hidden = false;
+  el.messageInput.focus();
+}
+
+function clearReplyTarget() {
+  state.replyTo = null;
+  if (el.replyPreview) el.replyPreview.hidden = true;
+}
+
+function jumpToMessage(msgId) {
+  if (!msgId) return;
+  const target = el.messages.querySelector(`[data-msg-id="${CSS.escape(msgId)}"]`);
+  if (!target) {
+    showToast("Original message is no longer visible.");
+    return;
+  }
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  target.classList.remove("msg--flash");
+  void target.offsetWidth;
+  target.classList.add("msg--flash");
+  setTimeout(() => target.classList.remove("msg--flash"), 1000);
+}
+
+function attachSwipeToReply(row, bubble, swipeIcon, getReplyData) {
+  let startX = 0;
+  let startY = 0;
+  let currentDx = 0;
+  let tracking = false;
+  let lockedAxis = null; // "x" | "y"
+  const TRIGGER_PX = 48;
+  const MAX_DRAG_PX = 68;
+
+  bubble.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length !== 1 || el.sendButton.disabled) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      currentDx = 0;
+      lockedAxis = null;
+      tracking = true;
+      bubble.style.transition = "none";
+    },
+    { passive: true }
+  );
+
+  bubble.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+
+      if (!lockedAxis) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        lockedAxis = Math.abs(dx) > Math.abs(dy) * 1.3 && dx > 0 ? "x" : "y";
+      }
+      if (lockedAxis !== "x") return;
+
+      currentDx = Math.max(0, Math.min(MAX_DRAG_PX, dx * 0.85));
+      bubble.style.transform = `translateX(${currentDx}px)`;
+      const progress = Math.min(1, currentDx / TRIGGER_PX);
+      swipeIcon.style.opacity = String(progress);
+      swipeIcon.style.transform = `translateY(-50%) scale(${0.7 + progress * 0.3})`;
+    },
+    { passive: true }
+  );
+
+  const finish = () => {
+    if (!tracking) return;
+    tracking = false;
+    bubble.style.transition = "transform 160ms ease";
+    bubble.style.transform = "";
+    swipeIcon.style.opacity = "0";
+    swipeIcon.style.transform = "translateY(-50%) scale(0.7)";
+    if (lockedAxis === "x" && currentDx >= TRIGGER_PX) {
+      if (navigator.vibrate) {
+        try { navigator.vibrate(14); } catch {}
+      }
+      setReplyTarget(getReplyData());
+    }
+    currentDx = 0;
+    lockedAxis = null;
+  };
+
+  bubble.addEventListener("touchend", finish, { passive: true });
+  bubble.addEventListener("touchcancel", finish, { passive: true });
+}
+
+function appendMessage({ id, kind, text, handle, code, accentHex, replyTo }) {
   while (el.messages.children.length >= MAX_MESSAGES) {
     el.messages.removeChild(el.messages.firstChild);
   }
 
+  const msgId = id || makeClientMsgId();
+  const displayHandle = kind === "me" ? "You" : handle || "Stranger";
+  const replyPayload = { id: msgId, handle: displayHandle, text };
+
   const wrap = document.createElement("div");
   wrap.className = kind === "me" ? "msg msg--me" : "msg msg--them";
+  wrap.dataset.msgId = msgId;
 
   if (kind === "them") {
     const meta = document.createElement("div");
@@ -952,10 +1069,51 @@ function appendMessage({ kind, text, handle, code, accentHex }) {
     wrap.appendChild(meta);
   }
 
+  const row = document.createElement("div");
+  row.className = "msg-row";
+
+  const swipeIcon = document.createElement("span");
+  swipeIcon.className = "msg-swipe-icon";
+  swipeIcon.setAttribute("aria-hidden", "true");
+  swipeIcon.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
+  row.appendChild(swipeIcon);
+
   const bubble = document.createElement("div");
   bubble.className = "msg__bubble";
-  bubble.textContent = text;
-  wrap.appendChild(bubble);
+
+  if (replyTo && replyTo.text) {
+    const quoteBtn = document.createElement("button");
+    quoteBtn.type = "button";
+    quoteBtn.className = "msg__quote";
+    quoteBtn.setAttribute("aria-label", `Jump to message from ${replyTo.handle || "Stranger"}`);
+    const qAuthor = document.createElement("span");
+    qAuthor.className = "msg__quote-author";
+    qAuthor.textContent = replyTo.handle || "Stranger";
+    const qText = document.createElement("span");
+    qText.className = "msg__quote-text";
+    qText.textContent = replyTo.text;
+    quoteBtn.appendChild(qAuthor);
+    quoteBtn.appendChild(qText);
+    quoteBtn.addEventListener("click", () => jumpToMessage(replyTo.id));
+    bubble.appendChild(quoteBtn);
+  }
+
+  const textNode = document.createElement("div");
+  textNode.textContent = text;
+  bubble.appendChild(textNode);
+  row.appendChild(bubble);
+
+  const replyBtn = document.createElement("button");
+  replyBtn.type = "button";
+  replyBtn.className = "msg-reply-btn";
+  replyBtn.setAttribute("aria-label", `Reply to ${displayHandle}`);
+  replyBtn.title = "Reply";
+  replyBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
+  replyBtn.addEventListener("click", () => setReplyTarget(replyPayload));
+  row.appendChild(replyBtn);
+
+  attachSwipeToReply(row, bubble, swipeIcon, () => replyPayload);
+  wrap.appendChild(row);
 
   el.messages.appendChild(wrap);
   scrollChatBottom();
@@ -1396,24 +1554,40 @@ el.demoFallbackBtn.addEventListener("click", () => {
 el.retryButton.addEventListener("click", () => connectChat());
 el.nextButton.addEventListener("click", () => triggerSkipOrNext());
 
+el.replyCancelBtn.addEventListener("click", () => {
+  clearReplyTarget();
+  el.messageInput.focus();
+});
+
 el.composer.addEventListener("submit", (e) => {
   e.preventDefault();
   const text = el.messageInput.value.trim();
   if (!text || el.sendButton.disabled) return;
 
   const me = getMemberById(state.youId);
-  sendWs({ t: "msg", m: text });
+  const msgId = makeClientMsgId();
+  const replySnapshot = state.replyTo ? { ...state.replyTo } : null;
+
+  sendWs({
+    t: "msg",
+    id: msgId,
+    m: text,
+    ...(replySnapshot ? { replyTo: replySnapshot } : {}),
+  });
   sendWs({ t: "stop" });
   clearTimeout(state.typingStopTimer);
 
   appendMessage({
+    id: msgId,
     kind: "me",
     text,
     handle: me ? me.handle : "You",
-    code: me ? me.code : "us",
+    code: me ? me.code : "gl",
     accentHex: me ? me.accentHex : "#f6c445",
+    replyTo: replySnapshot,
   });
 
+  clearReplyTarget();
   el.messageInput.value = "";
   el.messageInput.focus();
 });
@@ -1507,6 +1681,10 @@ window.addEventListener("keydown", (e) => {
     if (!el.gameMenu.hidden) {
       el.gameMenu.hidden = true;
       el.gameButton.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (state.replyTo) {
+      clearReplyTarget();
       return;
     }
     if (state.route === "/chat") {

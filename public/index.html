@@ -15,7 +15,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=e2">
   <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=reply">
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
   </script>
@@ -352,6 +352,13 @@
 
       <!-- Bottom Composer -->
       <form id="composer" class="composer" autocomplete="off">
+        <div id="reply-preview" class="reply-preview" hidden>
+          <div class="reply-preview__body">
+            <span id="reply-preview-author" class="reply-preview__author"></span>
+            <span id="reply-preview-text" class="reply-preview__text"></span>
+          </div>
+          <button type="button" id="reply-cancel-btn" class="reply-preview__close" aria-label="Cancel reply">×</button>
+        </div>
         <div class="composer__inner">
           <button type="button" id="next-button" class="btn btn--secondary next-btn" disabled>
             <span id="next-label">Skip</span>
@@ -446,6 +453,6 @@
   <!-- Toast Banner -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/app.js?v=reply"></script>
 </body>
 </html>
