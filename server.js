@@ -24,6 +24,8 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const PORT = Number(process.env.PORT || 3000);
 const MAX_ROOM_SIZE = 6;
 const PARTIAL_MATCH_DELAY_MS = 3000;
+const AUTO_BOT_DELAY_MS = Number(process.env.AUTO_BOT_DELAY_MS || 6000);
+const AUTO_BOT_COUNT = 3; // Leaves 2 open seats immediately for real humans
 const MAX_MSG_LENGTH = 1000;
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -305,6 +307,14 @@ const clients = new Map(); // id -> wsClient
 const rooms = new Map(); // roomId -> room
 let waitingQueue = []; // client[]
 let partialMatchTimer = null;
+let soloBotTimer = null;
+
+function isAutoBotBackfillEnabled() {
+  if (process.env.AUTO_BOT_BACKFILL === "false") return false;
+  if (process.env.AUTO_BOT_BACKFILL === "true") return true;
+  const cfg = readStaticConfig();
+  return cfg.autoBotBackfill !== false;
+}
 
 function broadcastStats() {
   const payload = {
@@ -369,6 +379,10 @@ function removeFromQueue(client) {
   if (waitingQueue.length < 2 && partialMatchTimer) {
     clearTimeout(partialMatchTimer);
     partialMatchTimer = null;
+  }
+  if (waitingQueue.length === 0 && soloBotTimer) {
+    clearTimeout(soloBotTimer);
+    soloBotTimer = null;
   }
 }
 
@@ -438,13 +452,44 @@ function addBotToRoom(room) {
   return member;
 }
 
+function removeOneBotFromRoom(room) {
+  // Never kick a bot currently locked inside an active game unless room is completely full
+  const botIdx = room.members.findIndex((m) => {
+    if (!m.isBot) return false;
+    if (room.game && room.game.status === "active") {
+      if ((room.game.type === "ttt" || room.game.type === "rps") && room.game.players.includes(m.id)) {
+        return false;
+      }
+      if (room.game.type === "charades" && room.game.drawerId === m.id) {
+        return false;
+      }
+    }
+    return true;
+  });
+  const fallbackIdx = botIdx >= 0 ? botIdx : room.members.findIndex((m) => m.isBot);
+  if (fallbackIdx < 0) return null;
+  const [removed] = room.members.splice(fallbackIdx, 1);
+  recordMemberLeave(removed.id);
+  broadcastToRoom(room, { t: "system", m: `${removed.handle} (bot) stepped out for a real stranger.` });
+  return removed;
+}
+
 function tryMatchQueue() {
-  // First: backfill any open live rooms that currently have 1-2 real members
+  // First: backfill open live rooms — real humans fill empty seats or replace labeled bot seats!
   for (const room of rooms.values()) {
     if (room.mode !== "live" || room.status === "ended") continue;
-    while (room.members.length < MAX_ROOM_SIZE && waitingQueue.length > 0) {
+    while (waitingQueue.length > 0) {
+      const hasOpenSeat = room.members.length < MAX_ROOM_SIZE;
+      const hasBotSeat = room.members.some((m) => m.isBot);
+      if (!hasOpenSeat && !hasBotSeat) break;
+
       const nextClient = waitingQueue.shift();
       if (!clients.has(nextClient.id)) continue;
+
+      if (!hasOpenSeat || (hasBotSeat && room.members.filter((m) => !m.isBot).length >= 1)) {
+        removeOneBotFromRoom(room);
+      }
+
       const member = addHumanToRoom(room, nextClient);
       sendRoomRoster(room);
       broadcastToRoom(
@@ -459,48 +504,94 @@ function tryMatchQueue() {
     }
   }
 
-  // Second: form full 3-person rooms immediately when 3+ are waiting
+  // Second: form full 6-person rooms immediately when 6+ real humans are waiting
   while (waitingQueue.length >= MAX_ROOM_SIZE) {
-    const trio = waitingQueue.splice(0, MAX_ROOM_SIZE).filter((c) => clients.has(c.id));
-    if (trio.length === 0) continue;
+    const group = waitingQueue.splice(0, MAX_ROOM_SIZE).filter((c) => clients.has(c.id));
+    if (group.length === 0) continue;
     const room = createRoom("live");
-    for (const c of trio) {
+    for (const c of group) {
       addHumanToRoom(room, c);
     }
     sendRoomRoster(room);
-    const starter = trio.find((c) => c.preferredGame);
+    const starter = group.find((c) => c.preferredGame);
     if (starter) {
       startGame(room, starter.preferredGame, starter.id);
-      trio.forEach((c) => (c.preferredGame = null));
+      group.forEach((c) => (c.preferredGame = null));
     }
   }
 
-  // Third: if 2 to 5 humans wait together, match them all into an open room after delay
-  if (waitingQueue.length >= 2 && !partialMatchTimer) {
-    partialMatchTimer = setTimeout(() => {
-      partialMatchTimer = null;
-      while (waitingQueue.length >= 2) {
-        const group = waitingQueue.splice(0, MAX_ROOM_SIZE).filter((c) => clients.has(c.id));
-        if (group.length < 2) {
-          group.forEach((c) => waitingQueue.unshift(c));
-          break;
+  // Third: if 2 to 5 real humans wait together, match them all into an open room after delay
+  if (waitingQueue.length >= 2) {
+    if (soloBotTimer) {
+      clearTimeout(soloBotTimer);
+      soloBotTimer = null;
+    }
+    if (!partialMatchTimer) {
+      partialMatchTimer = setTimeout(() => {
+        partialMatchTimer = null;
+        while (waitingQueue.length >= 2) {
+          const group = waitingQueue.splice(0, MAX_ROOM_SIZE).filter((c) => clients.has(c.id));
+          if (group.length < 2) {
+            group.forEach((c) => waitingQueue.unshift(c));
+            break;
+          }
+          const room = createRoom("live");
+          for (const c of group) {
+            addHumanToRoom(room, c);
+          }
+          sendRoomRoster(room);
+          const starter = group.find((c) => c.preferredGame);
+          if (starter) {
+            startGame(room, starter.preferredGame, starter.id);
+            group.forEach((c) => (c.preferredGame = null));
+          }
         }
+        broadcastStats();
+      }, PARTIAL_MATCH_DELAY_MS);
+    }
+  } else {
+    if (partialMatchTimer) {
+      clearTimeout(partialMatchTimer);
+      partialMatchTimer = null;
+    }
+
+    // Fourth: if 1 real human waits alone and autoBotBackfill is ON, add clearly labeled bot companions after delay
+    if (waitingQueue.length === 1 && isAutoBotBackfillEnabled() && !soloBotTimer) {
+      soloBotTimer = setTimeout(() => {
+        soloBotTimer = null;
+        if (waitingQueue.length !== 1 || !isAutoBotBackfillEnabled()) return;
+        const solo = waitingQueue.shift();
+        if (!clients.has(solo.id)) return;
+
         const room = createRoom("live");
-        for (const c of group) {
-          addHumanToRoom(room, c);
+        room.hasAutoBots = true;
+        addHumanToRoom(room, solo);
+        const bots = [];
+        for (let i = 0; i < AUTO_BOT_COUNT; i++) {
+          bots.push(addBotToRoom(room));
         }
         sendRoomRoster(room);
-        const starter = group.find((c) => c.preferredGame);
-        if (starter) {
-          startGame(room, starter.preferredGame, starter.id);
-          group.forEach((c) => (c.preferredGame = null));
+        solo.send({
+          t: "system",
+          m: "No real strangers online right now — labeled room bots joined to keep things warm. Real visitors replace them automatically!",
+        });
+
+        const [botA, botB] = bots;
+        if (botA) botSay(room, botA, `hey! I'm a room bot (${botA.name}) — chat or start a game while real strangers join.`, 600, 1500);
+        if (botB) botSay(room, botB, `hi from ${botB.name} (bot)! hit Games up top if you want Tic-Tac-Toe, RPS, or Typing Race.`, 1800, 3000);
+
+        if (solo.preferredGame && !room.game) {
+          scheduleBotTask(room, 900, () => {
+            if (!room.game) startGame(room, solo.preferredGame, solo.id);
+          });
+          solo.preferredGame = null;
         }
-      }
-      broadcastStats();
-    }, PARTIAL_MATCH_DELAY_MS);
-  } else if (waitingQueue.length < 2 && partialMatchTimer) {
-    clearTimeout(partialMatchTimer);
-    partialMatchTimer = null;
+        broadcastStats();
+      }, AUTO_BOT_DELAY_MS);
+    } else if (waitingQueue.length !== 1 && soloBotTimer) {
+      clearTimeout(soloBotTimer);
+      soloBotTimer = null;
+    }
   }
 
   broadcastStats();
@@ -812,9 +903,8 @@ function startGame(room, gameType, starterId) {
 
   if (gameType === "ttt") {
     const opponent =
-      room.mode === "demo"
-        ? room.members.find((m) => m.isBot)
-        : room.members.find((m) => m.id !== starter.id);
+      room.members.find((m) => !m.isBot && m.id !== starter.id) ||
+      room.members.find((m) => m.id !== starter.id);
     const players = opponent ? [starter.id, opponent.id] : [starter.id];
     room.game = {
       sessionId,
@@ -836,9 +926,8 @@ function startGame(room, gameType, starterId) {
 
   if (gameType === "rps") {
     const opponent =
-      room.mode === "demo"
-        ? room.members.find((m) => m.isBot)
-        : room.members.find((m) => m.id !== starter.id);
+      room.members.find((m) => !m.isBot && m.id !== starter.id) ||
+      room.members.find((m) => m.id !== starter.id);
     const players = opponent ? [starter.id, opponent.id] : [starter.id];
     const scores = {};
     players.forEach((id) => (scores[id] = 0));
@@ -1092,7 +1181,7 @@ function maybeResolveRps(room) {
 
 function scheduleBotRaceAttempt(room) {
   const g = room.game;
-  if (!g || g.type !== "race" || g.status !== "active" || room.mode !== "demo") return;
+  if (!g || g.type !== "race" || g.status !== "active") return;
   const bots = room.members.filter((m) => m.isBot);
   if (bots.length === 0) return;
   const targetRound = g.round;
@@ -1194,7 +1283,7 @@ function advanceCharadesRound(room, drawerLeft = false) {
 
 function maybeBotCharadesAction(room) {
   const g = room.game;
-  if (!g || g.type !== "charades" || g.status !== "active" || room.mode !== "demo") return;
+  if (!g || g.type !== "charades" || g.status !== "active") return;
   const drawer = room.members.find((m) => m.id === g.drawerId);
   if (drawer && drawer.isBot) {
     botSay(room, drawer, g.emojiHint || "🎭✨🤔", 800, 1800);
@@ -1224,17 +1313,36 @@ function finishMultiRoundGame(room) {
   broadcastGameState(room);
 }
 
+function solveSimpleMath(text) {
+  const m = String(text || "").match(/(-?\d+(?:\.\d+)?)\s*([+\-*/x×])\s*(-?\d+(?:\.\d+)?)/i);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const op = m[2].toLowerCase();
+  const b = Number(m[3]);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 1e6 || Math.abs(b) > 1e6) return null;
+  if (op === "+") return `${a + b}`;
+  if (op === "-") return `${a - b}`;
+  if (op === "*" || op === "x" || op === "×") return `${a * b}`;
+  if (op === "/") return b === 0 ? "can't divide by zero!" : `${Number((a / b).toFixed(2))}`;
+  return null;
+}
+
 function handleDemoBotReply(room, userMessage) {
-  if (room.mode !== "demo") return;
   const bots = room.members.filter((m) => m.isBot);
   if (bots.length === 0) return;
+
+  const humanCount = room.members.filter((m) => !m.isBot).length;
+  const lower = userMessage.toLowerCase();
+  const directlyAddressed = /\b(bot|bots|ai)\b/.test(lower) || Boolean(solveSimpleMath(lower));
+
+  // Once 2+ real humans are chatting together, keep bots quiet unless directly addressed
+  if (room.mode !== "demo" && humanCount >= 2 && !directlyAddressed) return;
 
   // Don't interrupt active charades guessing with random chatter if user draws emojis
   if (room.game && room.game.type === "charades" && room.game.status === "active") {
     const drawer = room.members.find((m) => m.id === room.game.drawerId);
     if (drawer && !drawer.isBot && !room.game.revealed) {
       const guesser = pickRandom(bots);
-      const lower = userMessage.toLowerCase();
       if (Math.random() < 0.45 && !lower.includes(room.game.word.toLowerCase())) {
         botSay(room, guesser, pickRandom(["hmm is it a food?", "wait... a movie?", "thinking 🤔"]), 900, 2200);
       }
@@ -1242,36 +1350,46 @@ function handleDemoBotReply(room, userMessage) {
     }
   }
 
-  const lower = userMessage.toLowerCase();
   const responder = pickRandom(bots);
+  const mathAns = solveSimpleMath(lower);
   let reply;
 
-  if (/\b(hi|hello|hey|yo|sup|helo)\b/.test(lower)) {
+  if (mathAns !== null) {
+    reply = `${mathAns}! (math check passed)`;
+  } else if (/\b(bot|bots|ai|real|human|fake)\b/.test(lower)) {
+    reply = `yep, I'm a clearly labeled room bot keeping things warm until more real strangers join!`;
+  } else if (/\b(hi|hello|hey|yo|sup|helo|hola)\b/.test(lower)) {
     reply = pickRandom([
       `hey! how's your day going?`,
-      `yo! glad the 3-person room actually feels cozy`,
-      `hiii from ${responder.name} 😄`,
+      `yo! welcome to the 6-person room — want to play a quick game?`,
+      `hey there! (${responder.name} bot checking in)`,
     ]);
+  } else if (lower.includes("how are you") || lower.includes("hru") || lower.includes("how r u")) {
+    reply = `doing great for a bunch of JavaScript! how about you?`;
+  } else if (lower.includes("favorite food") || lower.includes("fav food")) {
+    reply = `definitely pizza — no pineapple debate though unless the room votes on it`;
+  } else if (lower.includes("favorite color") || lower.includes("fav color")) {
+    reply = `warm butter-gold, matches the site vibe`;
   } else if (lower.includes("game") || lower.includes("play") || lower.includes("ttt")) {
-    reply = `hit the Games button up top — I'm down for Tic-Tac-Toe or Typing Race!`;
-  } else if (lower.includes("where") || lower.includes("from")) {
-    reply = `flags are shuffled randomly for fun, so today I'm repping ${responder.name}!`;
+    reply = `hit the Games button up top — I'm down for Tic-Tac-Toe, RPS, or Typing Race!`;
+  } else if (lower.includes("where") && lower.includes("from")) {
+    reply = `I'm a room bot repping ${responder.name} while real strangers queue up!`;
   } else if (lower.includes("?")) {
     reply = pickRandom([
-      `honestly? tough question, I'd pick chaotic option B`,
-      `good question — what about the other person here?`,
-      `definitely at 3am that makes total sense`,
+      `good question — what do you think?`,
+      `honestly I'd love to hear what a real stranger says when they drop in!`,
+      `hard pick, I'm leaning toward option A`,
     ]);
   } else {
     reply = pickRandom([
-      `wait that's actually hilarious`,
-      `respectfully, I feel that energy`,
-      `true true — 6 strangers keeps the chat way more alive`,
-      `no way 😂 say more`,
+      `fair point — anyone else here wanna jump in?`,
+      `haha nice, try the Games menu if you want something quick`,
+      `gotcha! real visitors replace us bots automatically as soon as they join`,
+      `solid take`,
     ]);
   }
 
-  botSay(room, responder, reply, 700, 1700 + Math.floor(Math.random() * 900));
+  botSay(room, responder, reply, 650, 1500 + Math.floor(Math.random() * 800));
 }
 
 // =============================================================================

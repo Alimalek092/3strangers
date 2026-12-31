@@ -1078,6 +1078,21 @@ code {
   color: var(--ink);
 }
 
+.bot-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--cream-300);
+  border: 1px solid var(--yellow-border);
+  color: var(--ink);
+  line-height: 1.2;
+}
+
 .chat {
   flex: 1;
   min-height: 0;

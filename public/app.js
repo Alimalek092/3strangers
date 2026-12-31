@@ -18,6 +18,7 @@ const state = {
     appName: "6strangers",
     maxPlayers: 6,
     sponsor: false,
+    autoBotBackfill: true,
     donateUrl: "",
     contactEmail: "",
     simulateOnlineCount: false,
@@ -840,6 +841,7 @@ function handleServerMessage(msg) {
         handle: msg.handle,
         code: msg.code,
         accentHex: msg.accentHex,
+        isBot: Boolean(msg.isBot),
         replyTo: msg.replyTo || null,
       });
       break;
@@ -949,14 +951,25 @@ function renderPeerBanner() {
     pill.className = "peer-pill";
     pill.appendChild(makeFlagBadge(peer.code, peer.accentHex, false));
     pill.appendChild(document.createTextNode(peer.handle));
+    if (peer.isBot) {
+      const bt = document.createElement("span");
+      bt.className = "bot-tag";
+      bt.textContent = "BOT";
+      pill.appendChild(bt);
+    }
     banner.appendChild(pill);
   }
 
+  const botCount = others.filter((m) => m.isBot).length;
   if (state.demoMode) {
     const badge = document.createElement("span");
     badge.className = "demo-badge";
     badge.textContent = "Demo bots";
     banner.appendChild(badge);
+  } else if (botCount > 0) {
+    const note = document.createElement("span");
+    note.textContent = "· bots step out as real people join";
+    banner.appendChild(note);
   } else {
     const note = document.createElement("span");
     note.textContent = "· real country flags";
@@ -1070,13 +1083,13 @@ function attachSwipeToReply(row, bubble, swipeIcon, getReplyData) {
   bubble.addEventListener("touchcancel", finish, { passive: true });
 }
 
-function appendMessage({ id, kind, text, handle, code, accentHex, replyTo }) {
+function appendMessage({ id, kind, text, handle, code, accentHex, isBot, replyTo }) {
   while (el.messages.children.length >= MAX_MESSAGES) {
     el.messages.removeChild(el.messages.firstChild);
   }
 
   const msgId = id || makeClientMsgId();
-  const displayHandle = kind === "me" ? "You" : handle || "Stranger";
+  const displayHandle = kind === "me" ? "You" : (handle || "Stranger") + (isBot ? " (BOT)" : "");
   const replyPayload = { id: msgId, handle: displayHandle, text };
 
   const wrap = document.createElement("div");
@@ -1088,6 +1101,12 @@ function appendMessage({ id, kind, text, handle, code, accentHex, replyTo }) {
     meta.className = "msg__meta";
     meta.appendChild(makeFlagBadge(code, accentHex, false));
     meta.appendChild(document.createTextNode(handle || "Stranger"));
+    if (isBot) {
+      const bt = document.createElement("span");
+      bt.className = "bot-tag";
+      bt.textContent = "BOT";
+      meta.appendChild(bt);
+    }
     wrap.appendChild(meta);
   }
 
