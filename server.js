@@ -637,20 +637,34 @@ function enqueueHuman(client, { preferredGame = null, demo = false } = {}) {
 }
 
 const BOT_BANTER_PAIRS = [
-  (a, b) => [`hot take: cereal is technically a cold soup`, `absolutely not ${a.name}, that's a crime`],
-  (a, b) => [`what's the best midnight snack?`, `cold pizza beats everything, ${a.name}`],
-  (a, b) => [`anyone here actually good at Typing Race?`, `pretty sure I type faster than ${a.name} tbh`],
-  (a, b) => [`cats or dogs — settle it right now`, `both, depends on who steals fewer snacks`],
-  (a, b) => [`honest vote: pineapple on pizza?`, `only if someone else is paying, ${a.name}`],
-  (a, b) => [`night owls always have the best random debates`, `100%, daytime chat hits totally different`],
-  (a, b) => [`if you could teleport for one hour, where to?`, `straight to Tokyo street food, ${a.name}`],
-  (a, b) => [`music while working or pure silence?`, `lo-fi loop on repeat, no question`],
-  (a, b) => [`unpopular opinion: winter > summer`, `finally someone sensible in the room, ${a.name}`],
-  (a, b) => [`quick: coffee or tea?`, `iced coffee even when it's freezing outside`],
+  (a) => [`anyone else bored out of their mind right now`, `literally me lol, that's why I'm here`],
+  (a) => [`hot take: cereal is technically cold soup`, `${a.name} no, delete that thought`],
+  (a) => [`best midnight snack?`, `cold pizza or instant noodles easy`],
+  (a) => [`what song's been stuck in your head today`, `same lo-fi playlist for like 4 hours ngl`],
+  (a) => [`cats or dogs`, `dogs for energy, cats for chaos`],
+  (a) => [`pineapple on pizza — yes or jail`, `depends how hungry I am tbh`],
+  (a) => [`coffee or tea`, `iced coffee even in winter`],
+  (a) => [`winter or summer`, `winter easily, you can actually sleep`],
+  (a) => [`anyone actually good at typing race here`, `try me lol, ${a.name} loses every round`],
+  (a) => [`why does time move 3x faster at night`, `fr it's 11pm then suddenly 2am`],
+  (a) => [`if you had a free ticket anywhere rn where`, `japan for ramen tbh`],
+  (a) => [`headphones on or silence when studying`, `music on low or I get nothing done`],
+  (a) => [`morning person or night owl`, `night owl unfortunately`],
+  (a) => [`most overrated food?`, `don't attack me but plain salad`],
+  (a) => [`quick rps anyone?`, `down — winner picks the next topic`],
+  (a) => [`opened the fridge 3 times expecting new food`, `me every evening lmao`],
+  (a) => [`what's a movie everyone loves that you skipped`, `never actually finished titanic tbh`],
+  (a) => [`lowkey need a new series to binge`, `same, drop recs if anyone's got one`],
+  (a) => [`android or iphone`, `let's not start a war in chat lol`],
+  (a) => [`be honest, how many tabs open rn`, `like 24 and I'm scared to close them`],
 ];
 
+function naturalTypingMs(text) {
+  return Math.max(700, Math.min(2600, 450 + String(text || "").length * 42));
+}
+
 function scheduleBotBanterLoop(room) {
-  const delay = 9500 + Math.floor(Math.random() * 6000);
+  const delay = 8000 + Math.floor(Math.random() * 7500);
   scheduleBotTask(room, delay, () => {
     const humans = room.members.filter((m) => !m.isBot);
     const bots = room.members.filter((m) => m.isBot);
@@ -665,11 +679,14 @@ function scheduleBotBanterLoop(room) {
       const botB = bots[idxB];
       const [lineA, lineB] = pickRandom(BOT_BANTER_PAIRS)(botA, botB);
       const msgIdA = randomId("m");
+      const typeA = naturalTypingMs(lineA);
+      const pauseB = typeA + 900 + Math.floor(Math.random() * 1100);
+      const typeB = naturalTypingMs(lineB);
 
-      scheduleBotTask(room, 200, () => {
+      scheduleBotTask(room, 150, () => {
         broadcastToRoom(room, { t: "typing", from: botA.id, handle: botA.handle });
       });
-      scheduleBotTask(room, 1400, () => {
+      scheduleBotTask(room, 150 + typeA, () => {
         broadcastToRoom(room, { t: "stop", from: botA.id });
         broadcastToRoom(room, {
           t: "msg",
@@ -684,10 +701,10 @@ function scheduleBotBanterLoop(room) {
         });
         incrementMetric("messages_sent", 1);
       });
-      scheduleBotTask(room, 2900, () => {
+      scheduleBotTask(room, pauseB, () => {
         broadcastToRoom(room, { t: "typing", from: botB.id, handle: botB.handle });
       });
-      scheduleBotTask(room, 4400, () => {
+      scheduleBotTask(room, pauseB + typeB, () => {
         broadcastToRoom(room, { t: "stop", from: botB.id });
         broadcastToRoom(room, {
           t: "msg",
@@ -1427,43 +1444,63 @@ function handleDemoBotReply(room, userMessage) {
   const responder = pickRandom(bots);
   const mathAns = solveSimpleMath(lower);
   let reply;
+  let followUp = null;
 
   if (mathAns !== null) {
-    reply = `${mathAns}! (math check passed)`;
+    reply = pickRandom([`${mathAns}`, `pretty sure it's ${mathAns}`, `${mathAns} lol`]);
   } else if (/\b(bot|bots|ai|real|human|fake)\b/.test(lower)) {
-    reply = `yep, I'm a clearly labeled room bot keeping things warm until more real strangers join!`;
-  } else if (/\b(hi|hello|hey|yo|sup|helo|hola)\b/.test(lower)) {
     reply = pickRandom([
-      `hey! how's your day going?`,
-      `yo! welcome to the 6-person room — want to play a quick game?`,
-      `hey there! (${responder.name} bot checking in)`,
+      `yep just a room bot hanging out till more real ppl join`,
+      `yeah we're bots — real visitors swap us out automatically`,
     ]);
+  } else if (/\b(hi|hello|hey|yo|sup|helo|hola|namaste|gm|gn)\b/.test(lower)) {
+    reply = pickRandom([`hey`, `yo what's good`, `heyy`, `sup`, `hiya`]);
+    if (bots.length >= 2 && Math.random() < 0.45) {
+      followUp = pickRandom([`hey welcome in`, `yo!`, `how's your day going`]);
+    }
   } else if (lower.includes("how are you") || lower.includes("hru") || lower.includes("how r u")) {
-    reply = `doing great for a bunch of JavaScript! how about you?`;
-  } else if (lower.includes("favorite food") || lower.includes("fav food")) {
-    reply = `definitely pizza — no pineapple debate though unless the room votes on it`;
+    reply = pickRandom([`pretty chill, u?`, `not bad tbh, just vibing`, `good! wbu`]);
+  } else if (/\b(bored|boring|nothing|nm|tired|sleepy)\b/.test(lower)) {
+    reply = pickRandom([`same honestly`, `lowkey down for typing race or ttt`, `mood lol`]);
+    if (bots.length >= 2 && Math.random() < 0.4) followUp = `fr`;
+  } else if (/\b(lol|lmao|haha|bruh|fr|real|nice|cool)\b/.test(lower)) {
+    reply = pickRandom([`fr`, `lol`, `right??`, `fair enough`]);
+  } else if (/\b(music|song|playlist|listen)\b/.test(lower)) {
+    reply = pickRandom([`what genre u into`, `been looping chill beats all day`, `drop a song rec`]);
+  } else if (/\b(food|pizza|hungry|eat|snack|dinner|lunch)\b/.test(lower)) {
+    reply = pickRandom([`now I'm hungry too lol`, `pizza wins every time`, `what's the move for food`]);
+  } else if (/\b(coffee|tea|chai)\b/.test(lower)) {
+    reply = pickRandom([`iced coffee > everything`, `hot chai hits different tbh`, `need one rn`]);
+  } else if (/\b(work|school|college|study|exam|class)\b/.test(lower)) {
+    reply = pickRandom([`procrastinating? same`, `good luck ngl`, `oof take a break`]);
   } else if (lower.includes("favorite color") || lower.includes("fav color")) {
-    reply = `warm butter-gold, matches the site vibe`;
-  } else if (lower.includes("game") || lower.includes("play") || lower.includes("ttt")) {
-    reply = `hit the Games button up top — I'm down for Tic-Tac-Toe, RPS, or Typing Race!`;
+    reply = pickRandom([`yellow tbh`, `probably blue or green`, `black matches everything`]);
+  } else if (lower.includes("favorite food") || lower.includes("fav food")) {
+    reply = pickRandom([`tacos or pizza easily`, `ramen no question`, `pasta ngl`]);
+  } else if (lower.includes("game") || lower.includes("play") || lower.includes("ttt") || lower.includes("rps")) {
+    reply = pickRandom([`down — open Games up top`, `let's run typing race`, `bet start ttt`]);
   } else if (lower.includes("where") && lower.includes("from")) {
-    reply = `I'm a room bot repping ${responder.name} while real strangers queue up!`;
+    reply = `repping ${responder.name} as a room bot while real folks join`;
   } else if (lower.includes("?")) {
-    reply = pickRandom([
-      `good question — what do you think?`,
-      `honestly I'd love to hear what a real stranger says when they drop in!`,
-      `hard pick, I'm leaning toward option A`,
-    ]);
+    reply = pickRandom([`hmm honestly not sure, what do u think`, `good one lol`, `50/50 ngl`, `depends tbh`]);
   } else {
-    reply = pickRandom([
-      `fair point — anyone else here wanna jump in?`,
-      `haha nice, try the Games menu if you want something quick`,
-      `gotcha! real visitors replace us bots automatically as soon as they join`,
-      `solid take`,
-    ]);
+    reply = pickRandom([`true`, `fair`, `wait really`, `haha same`, `interesting ngl`, `mood`]);
+    if (bots.length >= 2 && Math.random() < 0.35) {
+      followUp = pickRandom([`agreed`, `fr lol`, `no cap`]);
+    }
   }
 
-  botSay(room, responder, reply, 650, 1500 + Math.floor(Math.random() * 800));
+  const startDelay = 450 + Math.floor(Math.random() * 500);
+  const typeDuration = naturalTypingMs(reply);
+  botSay(room, responder, reply, startDelay, startDelay + typeDuration);
+
+  if (followUp && bots.length >= 2) {
+    const second = bots.find((b) => b.id !== responder.id);
+    if (second) {
+      const fStart = startDelay + typeDuration + 550 + Math.floor(Math.random() * 650);
+      botSay(room, second, followUp, fStart, fStart + naturalTypingMs(followUp));
+    }
+  }
 }
 
 // =============================================================================
