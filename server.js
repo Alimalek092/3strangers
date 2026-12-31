@@ -585,6 +585,7 @@ function tryMatchQueue() {
           });
           solo.preferredGame = null;
         }
+        scheduleBotBanterLoop(room);
         broadcastStats();
       }, AUTO_BOT_DELAY_MS);
     } else if (waitingQueue.length !== 1 && soloBotTimer) {
@@ -625,6 +626,7 @@ function enqueueHuman(client, { preferredGame = null, demo = false } = {}) {
         if (!room.game) startGame(room, preferredGame, client.id);
       });
     }
+    scheduleBotBanterLoop(room);
     broadcastStats();
     return;
   }
@@ -632,6 +634,79 @@ function enqueueHuman(client, { preferredGame = null, demo = false } = {}) {
   waitingQueue.push(client);
   client.send({ t: "waiting", queue: waitingQueue.length, maxPlayers: MAX_ROOM_SIZE });
   tryMatchQueue();
+}
+
+const BOT_BANTER_PAIRS = [
+  (a, b) => [`hot take: cereal is technically a cold soup`, `absolutely not ${a.name}, that's a crime`],
+  (a, b) => [`what's the best midnight snack?`, `cold pizza beats everything, ${a.name}`],
+  (a, b) => [`anyone here actually good at Typing Race?`, `pretty sure I type faster than ${a.name} tbh`],
+  (a, b) => [`cats or dogs — settle it right now`, `both, depends on who steals fewer snacks`],
+  (a, b) => [`honest vote: pineapple on pizza?`, `only if someone else is paying, ${a.name}`],
+  (a, b) => [`night owls always have the best random debates`, `100%, daytime chat hits totally different`],
+  (a, b) => [`if you could teleport for one hour, where to?`, `straight to Tokyo street food, ${a.name}`],
+  (a, b) => [`music while working or pure silence?`, `lo-fi loop on repeat, no question`],
+  (a, b) => [`unpopular opinion: winter > summer`, `finally someone sensible in the room, ${a.name}`],
+  (a, b) => [`quick: coffee or tea?`, `iced coffee even when it's freezing outside`],
+];
+
+function scheduleBotBanterLoop(room) {
+  const delay = 9500 + Math.floor(Math.random() * 6000);
+  scheduleBotTask(room, delay, () => {
+    const humans = room.members.filter((m) => !m.isBot);
+    const bots = room.members.filter((m) => m.isBot);
+    if (humans.length === 0 || bots.length < 2) return;
+
+    // Keep chatting gently only while 1 solo human is waiting & no game is running
+    if (humans.length === 1 && !room.game) {
+      const idxA = Math.floor(Math.random() * bots.length);
+      let idxB = Math.floor(Math.random() * bots.length);
+      if (idxB === idxA) idxB = (idxA + 1) % bots.length;
+      const botA = bots[idxA];
+      const botB = bots[idxB];
+      const [lineA, lineB] = pickRandom(BOT_BANTER_PAIRS)(botA, botB);
+      const msgIdA = randomId("m");
+
+      scheduleBotTask(room, 200, () => {
+        broadcastToRoom(room, { t: "typing", from: botA.id, handle: botA.handle });
+      });
+      scheduleBotTask(room, 1400, () => {
+        broadcastToRoom(room, { t: "stop", from: botA.id });
+        broadcastToRoom(room, {
+          t: "msg",
+          id: msgIdA,
+          m: lineA,
+          from: botA.id,
+          code: botA.code,
+          name: botA.name,
+          accentHex: botA.accentHex,
+          handle: botA.handle,
+          isBot: true,
+        });
+        incrementMetric("messages_sent", 1);
+      });
+      scheduleBotTask(room, 2900, () => {
+        broadcastToRoom(room, { t: "typing", from: botB.id, handle: botB.handle });
+      });
+      scheduleBotTask(room, 4400, () => {
+        broadcastToRoom(room, { t: "stop", from: botB.id });
+        broadcastToRoom(room, {
+          t: "msg",
+          id: randomId("m"),
+          m: lineB,
+          from: botB.id,
+          code: botB.code,
+          name: botB.name,
+          accentHex: botB.accentHex,
+          handle: botB.handle,
+          isBot: true,
+          replyTo: { id: msgIdA, handle: `${botA.handle} (BOT)`, text: lineA.slice(0, 140) },
+        });
+        incrementMetric("messages_sent", 1);
+      });
+    }
+
+    scheduleBotBanterLoop(room);
+  });
 }
 
 function botSay(room, bot, text, typingDelay = 500, sendDelay = 1600) {
