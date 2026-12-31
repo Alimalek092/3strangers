@@ -105,7 +105,7 @@ function buildHumanIdentity(rawCode, room) {
   const match = pool.find((c) => c.code.toLowerCase() === code);
   const name = match ? match.name : regionNames.of(code.toUpperCase()) || code.toUpperCase();
   const accentHex = match ? match.accentHex : deterministicAccent(code);
-  const sameNameCount = room ? room.members.filter((m) => m.name === name).length : 0;
+  const sameNameCount = room ? room.members.filter((m) => !m.isBot && m.name === name).length : 0;
   return {
     code,
     name,
@@ -452,25 +452,24 @@ function addBotToRoom(room) {
   return member;
 }
 
-function removeOneBotFromRoom(room) {
-  // Never kick a bot currently locked inside an active game unless room is completely full
-  const botIdx = room.members.findIndex((m) => {
-    if (!m.isBot) return false;
-    if (room.game && room.game.status === "active") {
-      if ((room.game.type === "ttt" || room.game.type === "rps") && room.game.players.includes(m.id)) {
-        return false;
-      }
-      if (room.game.type === "charades" && room.game.drawerId === m.id) {
-        return false;
-      }
+function removeOneBotFromRoom(room, preferredCode = null) {
+  const isLockedInGame = (m) => {
+    if (!room.game || room.game.status !== "active") return false;
+    if ((room.game.type === "ttt" || room.game.type === "rps") && room.game.players.includes(m.id)) {
+      return true;
     }
-    return true;
-  });
-  const fallbackIdx = botIdx >= 0 ? botIdx : room.members.findIndex((m) => m.isBot);
-  if (fallbackIdx < 0) return null;
-  const [removed] = room.members.splice(fallbackIdx, 1);
+    return room.game.type === "charades" && room.game.drawerId === m.id;
+  };
+  const targetCode = preferredCode ? normalizeCountryCode(preferredCode) : null;
+  let idx = targetCode
+    ? room.members.findIndex((m) => m.isBot && m.code === targetCode && !isLockedInGame(m))
+    : -1;
+  if (idx < 0) idx = room.members.findIndex((m) => m.isBot && !isLockedInGame(m));
+  if (idx < 0) idx = room.members.findIndex((m) => m.isBot);
+  if (idx < 0) return null;
+  const [removed] = room.members.splice(idx, 1);
   recordMemberLeave(removed.id);
-  broadcastToRoom(room, { t: "system", m: `${removed.handle} (bot) stepped out for a real stranger.` });
+  broadcastToRoom(room, { t: "system", m: `${removed.handle} (bot) left the chat.` });
   return removed;
 }
 
@@ -487,7 +486,7 @@ function tryMatchQueue() {
       if (!clients.has(nextClient.id)) continue;
 
       if (!hasOpenSeat || (hasBotSeat && room.members.filter((m) => !m.isBot).length >= 1)) {
-        removeOneBotFromRoom(room);
+        removeOneBotFromRoom(room, nextClient.detectedCountry);
       }
 
       const member = addHumanToRoom(room, nextClient);
